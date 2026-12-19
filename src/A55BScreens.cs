@@ -816,13 +816,39 @@ namespace A55BEvictor
         // places its target boxes at WorldToScreenPoint pixels, scaleVector (1, 1)), so every label is laid out inside the picture and
         // nothing is cropped. The game never sets these cameras' textures or the windows' RawImage textures after their prefabs.
         RenderTexture camTex; RenderTexture stockCamTex; Camera tgtCam, tgtUiCam; bool camTexFailed;
+        // Game 0.35 (Unity 6): from 2026-12-17 to 12-19 this was skipped on Unity 6, on round 3's guess that a target-camera texture
+        // of another size caused the "RenderPass ... (640 x 512) vs (640 x 400)" errors and the black view. Round 4 showed the errors
+        // come with the camera left alone, and round 6-8 found their cause (the volumetric cloud texture sized by our 2048 screens
+        // camera). With the skip the game's 360 x 240 picture was cropped to the nearly square face and its labels cut at the sides
+        // (pilot, 2026-12-19, screenshot: "2km", GRID / MODE / Ma cut: "fix the size of the targetting cam, its not matching the
+        // proportions"). The SB-3 has drawn the same native target camera and its UI camera into a 424 x 240 texture of its own on
+        // 0.35 since 1.3.3. Unity 6 rules kept: a depth buffer on the output (the render graph refuses one without), never larger than
+        // the game window (360 px wide). Fail-safe: if render-pass or depth errors arrive while our texture is in use, the cameras go
+        // back to the game's texture (cropped, as before) for the rest of the flight.
+        const int CamTexFailErrors = 20;
+        int camTexErrors, camTexLastFrame; bool camTexWatching;
+        void CamTexLog(string message, string stack, LogType type)
+        {
+            if (type != LogType.Error && type != LogType.Exception) return;
+            if (Time.frameCount - camTexLastFrame > 2) return;   // only while our texture is being drawn
+            if (message.IndexOf("RenderPass", StringComparison.Ordinal) >= 0 || message.IndexOf("depth buffer", StringComparison.Ordinal) >= 0) camTexErrors++;
+        }
+        void CamTexBack()
+        {
+            camTexFailed = true;
+            if (camTexWatching) { Application.logMessageReceived -= CamTexLog; camTexWatching = false; }
+            if (tgtCam && tgtCam.targetTexture == camTex) { tgtCam.targetTexture = stockCamTex; tgtCam.ResetAspect(); }
+            if (tgtUiCam && tgtUiCam.targetTexture == camTex) { tgtUiCam.targetTexture = stockCamTex; tgtUiCam.ResetAspect(); }
+            foreach (var w in new[] { camWindow, landWindow })
+            {
+                var raw = w ? ComponentNamed(w.transform, "RawImage") : null;
+                if (raw && ReferenceEquals(Get(raw, "texture"), camTex)) SetProp(raw, "texture", stockCamTex);
+            }
+            Debug.LogWarning($"A55BScreens: {camTexErrors} render errors with the target camera at the face's shape; back to the game's texture (picture cropped at the sides).");
+        }
         void CameraTexture()
         {
-            // Game 0.35 (Unity 6, render graph; 2026-12-17): drawing the targeting camera into a texture of another size than the
-            // one it was set up with fails every frame ("RenderPass: ... attachment 0 do not match RenderPass specifications (640 x 512)
-            // vs (640 x 400)", "EndRenderPass: Not inside a Renderpass"), and the broken pass left the main view black. On Unity 6 the
-            // camera keeps the game's texture; FitCameraWindow crops its picture to the face (labels at its edges may be cut).
-            if (Application.unityVersion.StartsWith("6")) { camTexFailed = true; return; }
+            if (camTexWatching && camTexErrors >= CamTexFailErrors) { CamTexBack(); return; }
             if (!tgtCam)
             {
                 var tc = aircraft ? Get(aircraft, "targetCam") as Component : null;
@@ -834,10 +860,13 @@ namespace A55BEvictor
                 stockCamTex = tgtCam.targetTexture; if (!stockCamTex) return;
                 float a = regCentre.sizeDelta.x / regCentre.sizeDelta.y;
                 var d = stockCamTex.descriptor; d.height = Mathf.Max(16, Mathf.RoundToInt(d.width / a));
+                if (d.depthBufferBits == 0) d.depthBufferBits = 24;   // Unity 6 render graph: a camera output needs a depth buffer
                 camTex = new RenderTexture(d) { name = "A55B target camera", filterMode = stockCamTex.filterMode, wrapMode = stockCamTex.wrapMode };
                 camTex.Create();
                 Debug.Log("A55BScreens: target camera draws at the face's shape");
             }
+            if (!camTexWatching) { Application.logMessageReceived += CamTexLog; camTexWatching = true; }
+            camTexLastFrame = Time.frameCount;
             if (tgtCam.targetTexture != camTex) { tgtCam.targetTexture = camTex; tgtCam.ResetAspect(); }
             if (tgtUiCam && tgtUiCam.targetTexture == stockCamTex) { tgtUiCam.targetTexture = camTex; tgtUiCam.ResetAspect(); }
             foreach (var w in new[] { camWindow, landWindow })
@@ -1641,6 +1670,7 @@ namespace A55BEvictor
             physHorn.Clear();
             RestorePhysicalHud();   // our wing art off the game's HUD and its flare / weapon apps back on
             ownHider?.Dispose(); if (ourRT) { ourRT.Release(); Destroy(ourRT); }
+            if (camTexWatching) { Application.logMessageReceived -= CamTexLog; camTexWatching = false; }
             if (camTex)
             {
                 if (tgtCam && tgtCam.targetTexture == camTex) tgtCam.targetTexture = stockCamTex;

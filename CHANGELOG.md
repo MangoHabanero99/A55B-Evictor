@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.1
+
+Requires Nuclear Option 0.35 and Blueprinter 2.2.0 or newer.
+
+Fixed
+- The targeting camera on the centre screen shows the whole picture again: the range, GRID, MODE and magnification labels were cut off at its sides on game 0.35
+
+Changed
+- Faster loading: the package no longer carries ten unused copies of the combined-bay rotary racks (3,463 stock references to link at load instead of 5,044). Every loadout option is unchanged
+
 ## 0.1.0
 
 First public release, for Nuclear Option 0.35 with Blueprinter 2.2.0 or newer.
