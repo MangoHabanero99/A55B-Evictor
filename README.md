@@ -2,11 +2,11 @@
 
 A Blueprinter aircraft mod for **Nuclear Option**: the A-55B Evictor, a variable-sweep, twin-engine supersonic interdictor.
 
-> The largest single-seater aircraft, the Evictor is a variable-sweep, twin-engine supersonic Interdictor specializing in high-speed, low-altitude attacks. A crew escape capsule protects the pilot from Mach 1+ speeds, and a spacious bomb bay provides ample room for munitions while its 8 wing pylons allow for a maximum exterior payload of 11,000kg. It also features 2 side bays on the nose for defensive heat-seeking missiles.
+> The Evictor is a variable-sweep, twin-engine supersonic Interdictor specializing in high-speed, low-altitude attacks. A crew escape capsule protects the pilot from Mach 1+ speeds, and a spacious bomb bay provides ample room for munitions while its 8 wing pylons allow for a maximum exterior payload of 11,000kg. It also features 2 side bays on the nose for defensive heat-seeking missiles.
 
 ## AI disclaimer
 
-This mod was made with AI assistance. The aircraft's design and direction, and all testing and verification in game, are the author's. Much of the Blender modelling and texturing work (built and refined through scripts) and all of the code were done with AI. No external assets were borrowed: the model, textures and liveries are the mod's own, and game content is loaded from your own copy of the game (see Usage rights).
+Like the SB-3 Super Buccaneer, the Blender model was hand made from scratch by me. AI was used for all the coding into Nuclear Option and for designing the cockpit.
 
 ## Requirements
 
@@ -40,18 +40,12 @@ A-55B Evictor runtime 0.1.0 loaded.
 
 ## What's in it
 
-- **Swing wing:** the wings sweep automatically or by hand, and stores on the wing pylons limit how far they may sweep. The HUD shows the wing angle and, in red, the sweep the stores forbid.
-- **Weapons:**
-  - Forward, rear and combined internal weapon bays, with rotary drums for bombs and missiles, a 76 mm bay cannon (120 rounds) and twin 25 mm bay cannons.
-  - Eight wing pylons (glove, inner, middle and outer pairs), including six-round and paired racks and a 25 mm cannon pod on the glove.
-  - Two side bays on the nose for heat-seeking missiles.
-  - A laser designator pod for the outer pylons.
-- **Escape capsule:** ejecting fires the whole cockpit away on rockets and lowers it under parachutes; the pull handle comes out as you eject.
-- **Damage:** the airframe breaks up into sections, damage shows on the skin, and a lost nose takes the radar and the big cockpit screens with it.
-- **Cockpit:** five cockpit screens (radar and targeting camera, moving map, engines and fuel, airframe health and stores, a weapon and countermeasure strip), a flight telemetry screen, a boot-up sequence, an RWR lamp with a lock tone and a physical HUD.
-- **Engines:** twin afterburning engines with animated nozzle petals that open with power and reheat.
-- **Liveries:** ten: Woodland Camo, Black, Desert Camo, Blue Digital, Arctic Fleck, Nightfighter, Tiger Stripe, Alpine Splinter, Ghost, Blue & White Pixel.
-- **AI:** AI pilots fly the game's own AI, like stock aircraft.
+- **Supersonic Interdictor:** Variable-sweep, twin-engine airframe for Mach 1.2+ low-altitude strike missions, equipped with a crew escape capsule. Can also reach Mach 2+ at higher altitudes.
+- **Heavy Payload:** Spacious internal bomb bay plus 8 wing pylons carrying up to 11,000kg of external ordnance. Combined bomb bay loadout allows LOTS of rotary bomb bay options.
+- **Can hold its own in air-to-air:** 2 nose side bays for defensive heat-seeking missiles and a lot of payload options for the Scythe and Scimitar.
+- **76mm Cannon:** Compact forward-bay autoloaded 76mm gun firing guided projectiles to snipe ground targets from far away.
+- **Diverse Playstyles:** Low RCS if you only fly with internal munitions, or come in loud and hot with all pylons equipped. Alternatively, it can be a decent air-to-air fighter with generous missile capacity and 25mm rotary cannons.
+- **10 Custom 4K Liveries:** Works for both BDF and PALA with the decals applying based on faction.
 
 ## Building from source
 
@@ -62,10 +56,8 @@ The DLL's code is all in [`src`](src). [`BUILDING.md`](BUILDING.md) explains how
 - Built with [Blueprinter](https://github.com/nikkorap/NOBlueprinter-Releases) by nikkorap.
 - Runs on [BepInEx](https://github.com/BepInEx/BepInEx).
 - Nuclear Option is by Shockfront Studios. This mod is not affiliated with or endorsed by Shockfront Studios.
-- **Telemetry screen lettering:** drawn from the [Cascadia Mono](https://github.com/microsoft/cascadia-code) typeface, © Microsoft Corporation, under the [SIL Open Font License 1.1](https://openfontlicense.org). Only a rasterised glyph sheet ships, not the font.
+- **Telemetry screen lettering:** drawn from the [Cascadia Mono](https://github.com/microsoft/cascadia-code) typeface, © Microsoft Corporation, under the [SIL Open Font License 1.1](https://openfontlicense.org). Only a rasterised glyph sheet ships, not the font. The same credit is embedded in the release DLL as `CREDITS.txt`.
 - **AGR-50 launch sounds:** original, synthesised for these mods (no third-party or game audio).
-
-The same credits are embedded in the release DLL as `CREDITS.txt`.
 
 ## Usage rights
 
@@ -73,6 +65,6 @@ The same credits are embedded in the release DLL as `CREDITS.txt`.
 
 **Aircraft art: all rights reserved.** The 3D model, textures, liveries, cockpit art and the Blueprinter package built from them, inside the release DLL, belong to the author. You may download the mod and play with it. Do not re-upload, redistribute, modify or reuse the model or any of its art, in whole or in part, without the author's written permission.
 
-**Telemetry lettering.** The glyph sheet drawn from Cascadia Mono is not covered by the reservation above; it stays under the SIL Open Font License 1.1 (see Credits).
+**Telemetry lettering.** The glyph sheet drawn from Cascadia Mono is not covered by the reservation above. It stays under the SIL Open Font License 1.1 (see Credits).
 
-**Game content.** Nuclear Option and its assets belong to Shockfront Studios. All game content the mod uses (weapons, materials, effects, sounds, the pilot) is loaded from your own copy of the game through Blueprinter, not shipped.
+**Game content.** Nuclear Option and its assets belong to Shockfront Studios. All game content the mod uses (materials, textures, shaders, the pilots and the ejection seats) is loaded from your own copy of the game through Blueprinter, not shipped.

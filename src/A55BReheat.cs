@@ -43,9 +43,17 @@ namespace A55BEvictor
         public int[] glowSlot = new int[0], glowKind = new int[0], glowEngine = new int[0], glowOnNozzle = new int[0];
         public const int GlowTurbine = 0, GlowLiner = 1, GlowFlameholder = 2;
         public const float SpoolPower = 3f, DryMax = .55f, LinerBounce = .3f, HeatUpSeconds = 1.2f, CoolSeconds = 3.5f;
-        public const float ReheatTurbine = .35f, ReheatLiner = .9f, ReheatFlameholder = 1f, LightOffShare = .35f, ReheatFlicker = .08f;
+        // Pilot, 2026-12-18 (a picture into the jet pipe in reheat, a dull red-brown): "make the engine glow a brighter orange/blue
+        // inside when afterburner is on like in real life". The pipe's reheat light had run at the plume's day level (DayLevel .25,
+        // toned down for the plume only) and plain orange. Now it has its own level (PipeDayLevel by day, PipeNightLevel at night,
+        // where the game's exposure brightens emissive light by itself), stronger reheat gains, and a colour that runs as a real
+        // reheat flame's does: a blue-violet core at light-off (lean, cooler burning) to bright orange at full reheat
+        // (amount ^ PipeColourCurve); the liner keeps a share of the blue (PipeLinerBlue) where the flame lights it from inside.
+        public const float ReheatTurbine = 1.1f, ReheatLiner = 2.2f, ReheatFlameholder = 3f, LightOffShare = .35f, ReheatFlicker = .08f;
+        public const float PipeDayLevel = 1f, PipeNightLevel = .6f, PipeColourCurve = .6f, PipeLinerBlue = .35f;
         public static readonly Color DryCool = new Color(1f, .045f, .006f), DryHot = new Color(1f, .17f, .04f);
-        public static readonly Color Flame = new Color(1f, .42f, .13f), FlameholderFlame = new Color(1f, .30f, .07f);
+        public static readonly Color Flame = new Color(1f, .48f, .14f), FlameholderFlame = new Color(1f, .36f, .08f);
+        public static readonly Color BlueFlame = new Color(.32f, .42f, 1f);
         static readonly int EmissionId = Shader.PropertyToID("_EmissionColor");
         FieldInfo fThrustRatio; MaterialPropertyBlock glowBlock; float[] heat; float heatClock = -1f;
 
@@ -144,13 +152,18 @@ namespace A55BEvictor
             }
             float h = heat[i];
             Color dry = Color.Lerp(DryCool, DryHot, h) * (DryMax * h);
-            float r = 0f;
+            float r = 0f, hot = 0f;
             if (amount > .005f)
             {
-                r = Mathf.Lerp(LightOffShare, 1f, Mathf.Min(amount, BrightnessCap) / BrightnessCap) * NightGain();
+                // the pipe's own day / night level (2026-12-18), from the same sun reading as the plume's
+                float t = Mathf.InverseLerp(DayLevel, NightLevel, NightGain());
+                r = Mathf.Lerp(LightOffShare, 1f, Mathf.Min(amount, BrightnessCap) / BrightnessCap) * Mathf.Lerp(PipeDayLevel, PipeNightLevel, t);
                 r *= 1f + ReheatFlicker * Noise(time * 13f, i * 3.7f);
+                hot = Mathf.Pow(Mathf.Clamp01(amount), PipeColourCurve);
             }
-            Color turbine = dry + Flame * (ReheatTurbine * r), liner = dry * LinerBounce + Flame * (ReheatLiner * r), holder = FlameholderFlame * (ReheatFlameholder * r);
+            Color core = Color.Lerp(BlueFlame, Flame, hot), holderCol = Color.Lerp(BlueFlame, FlameholderFlame, hot);
+            Color linerCol = Color.Lerp(Flame, core, PipeLinerBlue);
+            Color turbine = dry + core * (ReheatTurbine * r), liner = dry * LinerBounce + linerCol * (ReheatLiner * r), holder = holderCol * (ReheatFlameholder * r);
             if (glowBlock == null) glowBlock = new MaterialPropertyBlock();
             for (int k = 0; k < glowRenderers.Length && k < glowEngine.Length; k++)
             {
