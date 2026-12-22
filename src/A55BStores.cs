@@ -1,4 +1,4 @@
-// A-55B copies of the SB-3's store behaviours (pilot, 2026-12-09 loadout pass: the SB-3 Pave Spike and the AGR-50 x5 on the
+// A-55B copies of the SB-3's store behaviours (pilot, 2026-12-09 loadout pass: the SB-3 Pave Spike and the AGR-50 (x6 since 2026-12-19) on the
 // A-55B, "Port into A-55B": the A-55B must not need the SB-3 installed). Same code as the SB-3's runtime (SuperBuccaneerLaserPod.cs,
 // SuperBuccaneerHeartPiercer.cs, release 1.3.1) under A-55B names; the copied store prefabs (A55BLoadouts.cs) are bound to these.
 //   A55BLaserPod          the pod raises its aircraft's LaserDesignator.maxTargets by targetsPerPod and its visual detectors' range
@@ -19,8 +19,35 @@ namespace A55BEvictor
     public sealed class A55BLaserPod : MonoBehaviour
     {
         public int targetsPerPod = 1;
-        public const float SpotRangeMetres = 15000f;
+        // 2026-12-19 (pilot: the AGR-50 description must say an SB-3 Pave Spike on an outer pylon gives its full 20 km; asked, "Pod
+        // gives 20 km"): while a pod hangs on the aircraft, visual spotting and LaserDesignator.range go to 20 km (were 15 km spotting,
+        // the aircraft's own 15 km laser). Both counted per detector / designator, so two pods raise once and the last one to go puts
+        // the old value back. Magnification is unchanged (2), so a target whose own visibility x 2 is less (tanks, 13 km) is still
+        // seen nearer; one spotted by someone else can be lased to 20 km.
+        public const float SpotRangeMetres = 20000f, LaserRangeMetres = 20000f;
         const BindingFlags Any = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+        static readonly Dictionary<Component, float> laserBase = new Dictionary<Component, float>();
+        static readonly Dictionary<Component, int> laserUsers = new Dictionary<Component, int>();
+        FieldInfo laserRange; Component rangeOn;   // the designator this pod raised (null: not raised)
+        void RaiseLaserRange()
+        {
+            if (rangeOn || !designator) return;
+            laserRange ??= Up(designator.GetType(), "range");
+            if (laserRange == null || laserRange.FieldType != typeof(float)) return;
+            float now = (float)laserRange.GetValue(designator);
+            if (!laserUsers.TryGetValue(designator, out int users) || users <= 0) { laserBase[designator] = now; users = 0; }
+            laserUsers[designator] = users + 1; rangeOn = designator;
+            if (now < LaserRangeMetres) laserRange.SetValue(designator, LaserRangeMetres);
+        }
+        void LowerLaserRange()
+        {
+            var d = rangeOn; rangeOn = null;
+            if ((object)d == null || !laserUsers.TryGetValue(d, out int users)) return;
+            if (--users > 0) { laserUsers[d] = users; return; }
+            laserUsers.Remove(d);
+            if (laserBase.TryGetValue(d, out float before) && d && laserRange != null && Mathf.Approximately((float)laserRange.GetValue(d), Mathf.Max(before, LaserRangeMetres))) laserRange.SetValue(d, before);
+            laserBase.Remove(d);
+        }
 
         static readonly Dictionary<Component, float> spotBase = new Dictionary<Component, float>();
         static readonly Dictionary<Component, int> spotUsers = new Dictionary<Component, int>();
@@ -119,9 +146,9 @@ namespace A55BEvictor
                     // (no aircraft above it: a loadout-menu preview; only a pod on an aircraft that has no designator is reported)
                     if (!Bind()) { if (!logged && aircraft && Time.time > 10f) { logged = true; Debug.LogWarning($"A55B laser pod: no aircraft or laser designator above {name}; it adds nothing."); } return; }
                     if (Detached()) { lost = true; return; }
-                    Change(targetsPerPod); RaiseSpotting();
+                    Change(targetsPerPod); RaiseLaserRange(); RaiseSpotting();
                 }
-                else if (Detached()) { lost = true; Change(-added); LowerSpotting(); }
+                else if (Detached()) { lost = true; Change(-added); LowerLaserRange(); LowerSpotting(); }
                 else if (spotting == null && spotTries++ < 20) RaiseSpotting();
             }
             catch (Exception e) { if (!errorLogged) { errorLogged = true; Debug.LogWarning("A55B laser pod: " + e.Message); } next = Time.time + 5f; }
@@ -129,6 +156,7 @@ namespace A55BEvictor
         void OnDisable()
         {
             try { if (added != 0) Change(-added); } catch (Exception) { }
+            try { LowerLaserRange(); } catch (Exception) { rangeOn = null; }
             try { LowerSpotting(); } catch (Exception) { spotting = null; }
             added = 0;
         }

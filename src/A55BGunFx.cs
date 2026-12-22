@@ -24,7 +24,7 @@ namespace A55BEvictor
         public Transform door;                                // the casing-slot door's slide node
         public float doorPerRecoil = 1f;                      // door travel per metre of barrel recoil
 
-        float lastZ, lastOpen = -1f; bool falling; Vector3 doorRest;
+        Component unit; float lastZ, lastOpen = -1f; bool falling; Vector3 doorRest;
 
         void Awake()
         {
@@ -35,9 +35,14 @@ namespace A55BEvictor
         void Start()
         {
             // as Gun.AttachToHardpoint does for its own sources: the aircraft's doppler pitch
-            var unit = GetComponentInParent(System.Type.GetType("Unit, Assembly-CSharp"));
+            // (the section the cannon hangs on leaves the aircraft's hierarchy at a spawn with complex physics, so the aircraft is
+            // found through its UnitPart, as the laser pod does; the hierarchy only as a fall-back)
+            var part = GetComponentInParent(System.Type.GetType("UnitPart, Assembly-CSharp"));
+            unit = part ? FastRead.Up(part.GetType(), "parentUnit")?.GetValue(part) as Component : null;
+            if (!unit) unit = GetComponentInParent(System.Type.GetType("Unit, Assembly-CSharp"));
             var m = unit ? unit.GetType().GetMethod("RegisterDopplerSound", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null, new[] { typeof(AudioSource) }, null) : null;
-            if (m != null) foreach (var s in shotPairs) if (s) m.Invoke(unit, new object[] { s });
+            bool inside = unit && A55BView.CockpitView(unit);     // registered after the game's own switch on entering the cockpit
+            if (m != null) foreach (var s in shotPairs) if (s) { m.Invoke(unit, new object[] { s }); if (inside) s.dopplerLevel = 0f; }
             StartCoroutine(BuildLoud());
         }
 
@@ -62,10 +67,9 @@ namespace A55BEvictor
 
         // pilot, 2026-12-10: "sometimes the audio in the cockpit when shooting the 76mm is weird" (shots cut out or missing). Each shot
         // is two voices at the stock priority 128, and a shot's tail outlasts the 1 s between shots, so in a busy fight Unity's voice
-        // limit drops or cuts them. In the cockpit the game sets the aircraft's own registered sounds 2D (CameraCockpitState ->
-        // Unit.SetDoppler(false): spatialBlend 0, dopplerLevel 0), so a 2D source is the pilot's own cannon: it plays at
-        // CockpitPriority (Unity's most important); everyone else's stays at the stock priority, so AI cannons far away take
-        // no voices from other sounds
+        // limit drops or cuts them. Seen from this aircraft's cockpit it is the pilot's own cannon: it plays at CockpitPriority
+        // (Unity's most important); everyone else's stays at the stock priority, so AI cannons far away take no voices from other
+        // sounds. (Until 2026-12-21 the test was the source's spatialBlend; 0.35 Unit.SetDoppler no longer writes it.)
         public int cockpitPriority = 0, basePriority = 128;
 
         // pilot, 2026-12-10: "every once in a while a shot sounds like a short static, inside and outside the cockpit". Two voices of
@@ -117,12 +121,13 @@ namespace A55BEvictor
             if (Time.time - lastShot < minShotGap) return;
             lastShot = Time.time;
             int k = Random.Range(0, pairs);
+            int priority = unit && A55BView.CockpitView(unit) ? cockpitPriority : basePriority;
             bool one = loud != null && k < loud.Length && loud[k];
             for (int i = 0; i < (one ? 1 : 2); i++)
             {
                 var s = shotPairs[2 * k + i];
                 if (!s || !s.clip) continue;
-                s.priority = s.spatialBlend < .5f ? cockpitPriority : basePriority;
+                s.priority = priority;
                 s.PlayOneShot(one ? loud[k] : s.clip);
             }
         }

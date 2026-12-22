@@ -35,7 +35,7 @@ To update, replace the old `A-55B_Evictor_<version>.dll` with the new one. To un
 The single DLL holds the aircraft's code and its Blueprinter package. Blueprinter finds the package inside the DLL when the game loads. Check `BepInEx\LogOutput.log` for:
 
 ```
-A-55B Evictor runtime 0.1.1 loaded.
+A-55B Evictor runtime 0.1.2 loaded.
 ```
 
 ## What's in it
@@ -45,7 +45,17 @@ A-55B Evictor runtime 0.1.1 loaded.
 - **Can hold its own in air-to-air:** 2 nose side bays for defensive heat-seeking missiles and a lot of payload options for the Scythe and Scimitar.
 - **76mm Cannon:** Compact forward-bay autoloaded 76mm gun firing guided projectiles to snipe ground targets from far away.
 - **Diverse Playstyles:** Low RCS if you only fly with internal munitions, or come in loud and hot with all pylons equipped. Alternatively, it can be a decent air-to-air fighter with generous missile capacity and 25mm rotary cannons.
+- **Terrain Following (TFR):** Hold Flight Assist to let the aircraft hug the terrain at 25, 50 or 75 m, with a terrain radar page in the cockpit. AI pilots fly it fast and low too.
 - **10 Custom 4K Liveries:** Works for both BDF and PALA with the decals applying based on faction.
+
+## Settings
+
+Start the game once with the mod installed, then open `BepInEx\config\evictor.a55b.cfg` (or use the in-game Configuration Manager if you have it).
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| Terrain following: `Height` | `25` | Height the terrain following holds, in metres: 25, 50 or 75. |
+| Aircraft stock: `Share with SFB-81` | `true` | The A-55B and the SFB-81 share one stock of aircraft. Off: each has its own, and missions that stock only SFB-81s have no A-55Bs in stock. Takes effect from the next mission; in multiplayer the host's setting counts. |
 
 ## Building from source
 

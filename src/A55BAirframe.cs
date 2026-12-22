@@ -83,6 +83,7 @@ namespace A55BEvictor
         void Awake()
         {
             var aircraft = GetComponent("Aircraft");
+            WhiteGearGlow();
             try { A55BCompat.RepairAudio(aircraft); }
             catch (System.Exception e) { Debug.LogWarning("A-55B 0.35 audio repair failed: " + e.Message); }
             try
@@ -97,6 +98,20 @@ namespace A55BEvictor
         {
             var unit = GetComponent("Aircraft");
             if (unit) A55BCompat.PruneDoppler(unit);
+            if (unit && !GetComponent<A55BAiLow>()) gameObject.AddComponent<A55BAiLow>();     // the AI's fast, low flight
+        }
+
+        // pilot, 2026-12-21: "make the gear lights white like it is on the SB3": the game's glow picture (lights_runway) glows orange
+        // (24, 16.5, 12.8) whatever colour its particle has; ours take one white copy of the game's material, shared by every A-55B
+        static Material whiteGlow; static readonly int GlowId = Shader.PropertyToID("_EmissionColor");
+        void WhiteGearGlow()
+        {
+            foreach (var r in GetComponentsInChildren<ParticleSystemRenderer>(true))
+            {
+                if (!r.name.StartsWith("gearlight", System.StringComparison.Ordinal) || !r.sharedMaterial || !r.sharedMaterial.HasProperty(GlowId)) continue;
+                if (!whiteGlow) { whiteGlow = new Material(r.sharedMaterial) { name = "A55B gear light glow" }; float g = r.sharedMaterial.GetColor(GlowId).maxColorComponent * .7f; whiteGlow.SetColor(GlowId, new Color(g, g, g)); }
+                r.sharedMaterial = whiteGlow;
+            }
         }
 
         void OnApplicationFocus(bool focus)
@@ -236,6 +251,7 @@ namespace A55BEvictor
                 var c = selfColliders[i];
                 bool on = c && c.enabled && c.gameObject.activeInHierarchy;
                 sig = sig * 31 + (on ? i + 1 : 0);
+                var body = on ? c.attachedRigidbody : null; if (body) sig = sig * 31 + body.GetInstanceID();     // also when a section gets a new body (simple to complex physics)
             }
             if (sig == signature) return 0;
             signature = sig;

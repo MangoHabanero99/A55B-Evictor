@@ -49,7 +49,9 @@ namespace A55BEvictor
         // where the game's exposure brightens emissive light by itself), stronger reheat gains, and a colour that runs as a real
         // reheat flame's does: a blue-violet core at light-off (lean, cooler burning) to bright orange at full reheat
         // (amount ^ PipeColourCurve); the liner keeps a share of the blue (PipeLinerBlue) where the flame lights it from inside.
-        public const float ReheatTurbine = 1.1f, ReheatLiner = 2.2f, ReheatFlameholder = 3f, LightOffShare = .35f, ReheatFlicker = .08f;
+        // Pilot, 2026-12-21: "slightly reduce the max glow of inside the engine at max AB" (ReheatTurbine 1.1 -> 0.80,
+        // ReheatLiner 2.2 -> 1.55, ReheatFlameholder 3.0 -> 2.15; ~25-28% less peak bloom while keeping dry heat & colour curve).
+        public const float ReheatTurbine = .80f, ReheatLiner = 1.55f, ReheatFlameholder = 2.15f, LightOffShare = .35f, ReheatFlicker = .08f;
         public const float PipeDayLevel = 1f, PipeNightLevel = .6f, PipeColourCurve = .6f, PipeLinerBlue = .35f;
         public static readonly Color DryCool = new Color(1f, .045f, .006f), DryHot = new Color(1f, .17f, .04f);
         public static readonly Color Flame = new Color(1f, .48f, .14f), FlameholderFlame = new Color(1f, .36f, .08f);

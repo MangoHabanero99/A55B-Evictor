@@ -73,9 +73,10 @@ namespace A55BEvictor
             { (.02f, .17f, "FLARES", "flares"), (.20f, .58f, "WEAPON", "weapon"), (.61f, .75f, "AMMO", "ammo"), (.78f, .98f, "LASER", "lased") };
         static readonly Color Green = new Color(.27f, .96f, .53f), Amber = new Color(1f, .75f, .18f), Lost = new Color(.7f, 0f, .25f, .9f);
         // the SB-3's LED screens (draw_overhead_textures.ps1): near-black green glass, bright LED green, dim green titles
-        static readonly Color LedGlass = new Color(6 / 255f, 12 / 255f, 8 / 255f), LedOn = new Color(108 / 255f, 1f, 137 / 255f), LedTitle = new Color(.3f, .62f, .38f);
+        // 2026-12-21: true black and the SB-3 pages' two greens (A55BPage)
+        static readonly Color LedGlass = Color.black, LedOn = A55BPage.Bright, LedTitle = A55BPage.Label;
         static readonly Color MarkLoaded = new Color(.27f, .96f, .53f, .95f), MarkEmpty = new Color(1f, .3f, .2f, .95f), MarkNone = new Color(.45f, .5f, .48f, .7f);
-        static readonly Color Healthy = new Color(.27f, .96f, .53f, .16f), OutlineTint = new Color(.55f, 1f, .7f, 1f);
+        static readonly Color Healthy = new Color(.27f, .96f, .53f, .16f), OutlineTint = A55BPage.Bright;
         const float RedThreshold = 30f;                      // as the damage panel (the stock panels' red at 30 HP)
 
         bool ready, failed; float nextTry, nextText, nextMap;
@@ -115,7 +116,9 @@ namespace A55BEvictor
             return p;
         }
         static object Get(object o, string n) { if (o == null) return null; var f = CachedField(o.GetType(), n); if (f != null) return FastRead.Object(f, o); var p = CachedProp(o.GetType(), n); return p?.GetValue(o, null); }
-        static void SetProp(object o, string n, object v) { var p = CachedProp(o?.GetType(), n); if (p != null && p.CanWrite) p.SetValue(o, v, null); else CachedField(o?.GetType(), n)?.SetValue(o, v); }
+        // (colours on our canvas go on in the player's HUD colour: A55BScreensTheme.cs)
+        static void SetProp(object o, string n, object v) => SetRaw(o, n, n == "color" ? Painted(o, v) : v);
+        static void SetRaw(object o, string n, object v) { var p = CachedProp(o?.GetType(), n); if (p != null && p.CanWrite) p.SetValue(o, v, null); else CachedField(o?.GetType(), n)?.SetValue(o, v); }
         // typed field reads (no boxing): a reference field, an int field
         static object Ref(object o, string n) => o == null ? null : FastRead.Object(CachedField(o.GetType(), n), o);
         static int IntOf(object o, string n, int fallback = 0) => o == null ? fallback : FastRead.Int(CachedField(o.GetType(), n), o, fallback);
@@ -150,18 +153,21 @@ namespace A55BEvictor
         {
             if (sweepLabels.Count > 0) try { SweepLabels(); } catch (Exception e) { sweepLabels.Clear(); Debug.LogWarning("A55BScreens: HUD wing label and sweep limit stopped: " + e.Message); }
             if (bootGate) try { BootGate(); } catch (Exception e) { bootGate = null; Debug.LogWarning("A55BScreens: boot gate stopped: " + e.Message); }
+            if (throttleListener != null) try { ThrottleKick(); } catch (Exception e) { StopListeningForThrottle(); Debug.LogWarning("A55BScreens: throttle start stopped: " + e.Message); }
+            if (terminals != null) try { BootTerminals(); } catch (Exception e) { terminals = null; Debug.LogWarning("A55BScreens: boot terminals stopped: " + e.Message); }
             if (failed) { if (!blanked) Blank(); return; }
             // Performance pass (2026-12-12): an aircraft that is not the local pilot's never gets the tac screen, so after the first
             // seconds it is looked at every 2 s (was every 0.5 s, re-blanking each time), and blanked once
             // a failed setup takes its camera and texture down and gives the stock tac screen back what it had moved (UndoSetup)
             if (!ready) { if (Time.time >= nextTry) { nextTry = Time.time + (Time.timeSinceLevelLoad - firstTry > 10f ? 2f : .5f); if (firstTry < 0f) firstTry = Time.timeSinceLevelLoad; if (!blanked) Blank(); try { Setup(); } catch (Exception e) { failed = true; UndoSetup(); Debug.LogWarning("A55BScreens: setup failed, screens stay dark: " + e.Message); } } return; }
+            ThemeFrame();
             // our screen camera draws only while the pilot looks from the cockpit (the screens are cockpit renderers, off outside it)
             bool inCockpit = aircraft && A55BView.CockpitView(aircraft);
             if (ourCam && ourCam.enabled != inCockpit) ourCam.enabled = inCockpit;   // also once the nose has failed: it draws the strip
             if (aircraft && !hiderFailed)
                 try { (ownHider ??= new A55BOwnAirframeHider(aircraft)).Update(); }
                 catch (Exception e) { hiderFailed = true; ownHider?.Dispose(); Debug.LogWarning("A55BScreens: own airframe stays in the targeting camera: " + e.Message); }
-            if (!tacCam || !ourRT) { ready = false; return; }
+            if (!tacCam || !ourRT) { PagesOff(); ready = false; return; }     // the game takes its tac screen away with the aircraft: the pages would stay lit
             if (ourRT.width != ScreensTextureSize()) ResizeScreensTexture();
             // pilot, 2026-12-18: "All screen except the flare/weapon screen at the top should be affected if the nose breaks off or is
             // severly damaged like in stock": once the nose has failed the four big screens keep the blue screen (Break) and the strip
@@ -176,6 +182,10 @@ namespace A55BEvictor
             // the HUD patches: each scene scan (FindObjectsOfType) runs only until its patch is applied, at most HudScanSeconds after
             // it was armed (at setup, on a HUD mode change, or when a patched target has gone: ArmHudScans)
             if (Time.time >= nextTargetCheck) { nextTargetCheck = Time.time + .5f; CheckPatchedTargets(); }
+            // the boot hides the physical HUD, and a scan does not find what is hidden: what is still pending gets its time again after it
+            bool booting = aircraft && A55BBoot.Phase(aircraft) != A55BBoot.Ready;
+            if (hudBooting && !booting && (sweepPending || hornPending || physHornPending || wingPending)) hudScanUntil = Time.time + HudScanSeconds;
+            hudBooting = booting;
             bool scanning = Time.time < hudScanUntil;
             if (!sweepDone && sweepPending && scanning && Time.time >= nextSweep) { nextSweep = Time.time + 1f; try { SweepIcon(); } catch (Exception e) { sweepDone = true; Debug.LogWarning("A55BScreens: wing-sweep icon not replaced: " + e.Message); } }
             if (!hornDone && hornPending && scanning && Time.time >= nextHorn) { nextHorn = Time.time + 1f; try { StallHorn(); } catch (Exception e) { hornDone = true; Debug.LogWarning("A55BScreens: stall warning keeps the game's angle: " + e.Message); } }
@@ -191,9 +201,11 @@ namespace A55BEvictor
             // camera draws, in the cockpit view; outside it they wait, and are brought up to date at once on entering it
             if (inCockpit && !readoutsViewed) { nextMap = nextStrip = nextText = nextHeatText = 0f; }
             readoutsViewed = inCockpit;
+            PagesFrame(inCockpit, tgt || land);
             if (!inCockpit) return;
             if (Time.time >= nextStrip) { nextStrip = Time.time + StripEvery; StripReadout(); }
             if (broken) return;   // the big screens show the blue screen: nothing to draw on them
+            if (!TfrPage())   // the terrain radar takes the map's place while the terrain following is on
             try { if (Time.time >= nextMap) { nextMap = Time.time + mapEvery; MapUpdate(); } else MapFrame(); }
             catch (Exception e) { mapFailed = true; Debug.LogWarning("A55BScreens: map stopped: " + e.Message); }
             if (Time.time >= nextText) { nextText = Time.time + textEvery; Readouts(); }
@@ -203,7 +215,7 @@ namespace A55BEvictor
 
         // ---- HUD scan arming
         const float HudScanSeconds = 20f;
-        float hudScanUntil, nextTargetCheck; bool sweepPending, hornPending, physHornPending, appsPending, wingPending;
+        float hudScanUntil, nextTargetCheck; bool hudBooting, sweepPending, hornPending, physHornPending, appsPending, wingPending;
         void ArmHudScans()
         {
             hudScanUntil = Time.time + HudScanSeconds;
@@ -242,7 +254,7 @@ namespace A55BEvictor
             // 0.35: the game's UI renderer, not the full one (its volumetric clouds took this camera's 2048 size and the main view
             // went black; A55BCompat.UseUiRenderer)
             if (!A55BCompat.UseUiRenderer(ourCam, tacCam)) Debug.LogWarning("A55BScreens: URP camera data not found; the screens camera keeps the default renderer.");
-            canvasGo = new GameObject("A55B screens canvas"); canvasGo.layer = canvas.gameObject.layer; canvasGo.transform.SetParent(camGo.transform, false);
+            canvasGo = new GameObject("A55B screens canvas"); canvasGo.layer = canvas.gameObject.layer; canvasGo.transform.SetParent(camGo.transform, false); painted.Clear(); paintRoot = canvasGo.transform;
             var cv = canvasGo.AddComponent(canvas.GetType()); ourCanvas = cv;
             SetProp(cv, "renderMode", Enum.ToObject(Get(canvas, "renderMode").GetType(), 1));   // ScreenSpaceCamera
             SetProp(cv, "worldCamera", ourCam); SetProp(cv, "planeDistance", 10f);
@@ -262,7 +274,7 @@ namespace A55BEvictor
             // engines
             bool eng = EnginesPage(ct, regEng);
             // health: the parts picture (its hardpoint squares and the stores boxes come once the weapon manager is found, below)
-            var picture = new Rect(.02f, .0f, .96f, .57f);
+            var picture = HealthDrawing;
             PartsPicture(regHealth, picture);
             // the top screen (pilot, 2026-12-11: "For the flare, weapon/ammo screen, laser screen, combine it all into one long black
             // screen at the top of the dash that has the same curve as the glare shield"; cockpit v.40): one face, four fields side by
@@ -321,6 +333,8 @@ namespace A55BEvictor
             try { boot = BootSetup(croot, new[] { regCentre, regMap, regEng, regHealth, regStrip }, regEng); }   // the log on the left (engines) face
             catch (Exception e) { boot = "failed (" + e.Message + ")"; Debug.LogWarning("A55BScreens: 0.35 boot-up " + boot); }   // the success line left in the release log audit (2026-12-18)
             moved.Clear(); layoutsOff.Clear(); madeInStock.Clear();   // set up: nothing to give back
+            TfrSetup();
+            PagesSetup();
             ArmHudScans();
             ready = true;
             Debug.Log("A55BScreens: bound to the game's tac screen" + (eng ? "" : ", no engine rows") + (masksMissing ? ", regions not clipped" : ""));
@@ -478,6 +492,9 @@ namespace A55BEvictor
             var text = BootText(clip, new Rect(0f, 0f, 1f, 1f), 1025, Color.white, Mathf.Min(LW * BootTextEm, LH * BootTextMaxH));   // BottomLeft
             if (text) { var om = Get(text, "overflowMode"); if (om is Enum) SetProp(text, "overflowMode", Enum.ToObject(om.GetType(), 0)); }   // Overflow
             foreach (var t in new[] { title, text }) if (t) SetProp(t, "richText", true);
+            // the other three screens' own terminal text (A55BBootTerminals), under the bar as the log is
+            try { TerminalSetup(barR, rc, faces[1], faces[3], faces[4]); }
+            catch (Exception e) { terminals = null; Debug.LogWarning("A55BScreens: boot terminals left out: " + e.Message); }
             foreach (var c in new Component[] { bar, title, text, vImage }) if (c) c.gameObject.SetActive(false);
 
             // the sequence: our lines, the AB-4's sounds when it has them
@@ -527,6 +544,7 @@ namespace A55BEvictor
                 ((Behaviour)handler).enabled = false;   // no Start until BootGate opens it
                 bootGate = handler; bootGateUntil = Time.time + BootGateSeconds; bootGateFrom = Time.time;
             }
+            bootHandler = handler;
             void Field(string n, object v) => Up(tBoot, n)?.SetValue(handler, v);
             Field("bootText", text); Field("bootTitle", title); Field("bootTitleBar", bar); Field("bootVideoImage", vImage); Field("bootVideoPlayer", vPlayer);
             Field("bootSequence", seq); Field("bootSequenceTime", bootTextSeconds); Field("bootVideoTime", bootVideoSeconds);
@@ -584,9 +602,72 @@ namespace A55BEvictor
             var psArg = new object[1];
             bool pilotState = aircraft && aircraft.GetType().GetMethod("TryGetPilotPlayerState", Any)?.Invoke(aircraft, psArg) is bool pb && pb;
             // (the boot-timing log lines were removed in the 2026-12-18 review: no diagnostics in releases)
-            if (local && landed && cockpitCam && audio && pilotState) { ((Behaviour)bootGate).enabled = true; bootGate = null; }
+            if (local && landed && cockpitCam && audio && pilotState) { ListenForThrottle(psArg[0]); ((Behaviour)bootGate).enabled = true; bootGate = null; }
             else if (Time.time > bootGateUntil) bootGate = null;
         }
+        // ---- the throttle start. The stock BootHandler waits for PilotPlayerState.OnFirstThrottleUse. The game raises it once per
+        // pilot state, the first time the throttle reads above zero (or Toggle Engine is pressed), and nothing replays it.
+        // BootHandler.Start subscribes OnThrottleInit to it, but our handler is enabled only once BootGate's conditions hold, so a
+        // throttle already above zero before then fires into nobody: its latch stays set and the boot waits for an input that is
+        // not repeated (2026-12-21, pilot: "plane doesnt start up if you spawn with throttle above 0"). From the gate we listen to
+        // the event ourselves. An event that comes before the handler is booting, or a latch that was already set when we began
+        // listening, starts the boot once the handler is booting, with the ignition off (the stock start turns it off).
+        const float ThrottleListenSeconds = 30f;
+        Component bootHandler; Action<bool> throttleListener; object throttlePilot; bool throttlePending;
+        const float IgnitionOffSeconds = 3f; float throttleListenUntil, throttleNext, throttleBootingAt; FieldInfo fThrottleLatch, fBootingStatic, fIgnitionField;
+
+        void ListenForThrottle(object pilotState)
+        {
+            var t = pilotState?.GetType(); if (t == null) return;
+            var add = t.GetMethod("add_OnFirstThrottleUse", Any);
+            if (add == null) return;
+            fThrottleLatch = fThrottleLatch ?? t.GetField("hasUsedThrottle", Any);
+            throttlePending = fThrottleLatch?.GetValue(pilotState) is bool latched && latched;
+            throttlePilot = pilotState;
+            throttleListener = ThrottleUsed;
+            add.Invoke(pilotState, new object[] { throttleListener });
+            throttleListenUntil = Time.time + ThrottleListenSeconds; throttleNext = 0f; throttleBootingAt = -1f;
+        }
+        void ThrottleUsed(bool ignitionHandled)
+        {
+            if (!BootingNow()) throttlePending = true;   // the handler has not started its boot, so it cannot have taken this event
+        }
+        bool BootingNow()
+        {
+            fBootingStatic = fBootingStatic ?? bootHandler?.GetType().GetField("IsBooting", AnyStatic);
+            return fBootingStatic != null && fBootingStatic.GetValue(null) is bool b && b;
+        }
+        bool IgnitionOn()
+        {
+            fIgnitionField = fIgnitionField ?? (aircraft ? FastRead.Up(aircraft.GetType(), "Ignition") : null);
+            return fIgnitionField != null && fIgnitionField.GetValue(aircraft) is bool on && on;
+        }
+        void ThrottleKick()
+        {
+            if (Time.time < throttleNext) return;
+            throttleNext = Time.time + .1f;
+            if (BootingNow())
+            {
+                // OnThrottleInit(false) is what the event itself calls: it turns the ignition on, so it is only called with it off.
+                // On another player's server the stock start's switch-off goes there and back first (a SyncVar): wait for it; if it
+                // has not come after IgnitionOffSeconds the ignition stays as it is and only the boot runs (true: no toggle)
+                if (throttleBootingAt < 0f) throttleBootingAt = Time.time;
+                bool ignition = IgnitionOn();
+                if (throttlePending && bootHandler && ignition && Time.time - throttleBootingAt < IgnitionOffSeconds) return;
+                if (throttlePending && bootHandler)
+                    bootHandler.GetType().GetMethod("OnThrottleInit", Any)?.Invoke(bootHandler, new object[] { ignition });
+                StopListeningForThrottle();
+                return;
+            }
+            if (Time.time > throttleListenUntil) StopListeningForThrottle();
+        }
+        void StopListeningForThrottle()
+        {
+            if (throttleListener != null && throttlePilot != null)
+                throttlePilot.GetType().GetMethod("remove_OnFirstThrottleUse", Any)?.Invoke(throttlePilot, new object[] { throttleListener });
+            throttleListener = null; throttlePilot = null; throttlePending = false;
+        }
+
         // a boot text line: a copy of the tac screen's text, fixed size, no wrapping, aligned (TextAlignmentOptions value)
         Component BootText(RectTransform parent, Rect frac, int align, Color colour, float size)
         {
@@ -871,24 +952,26 @@ namespace A55BEvictor
             if (tgtUiCam && tgtUiCam.targetTexture == stockCamTex) { tgtUiCam.targetTexture = camTex; tgtUiCam.ResetAspect(); }
             foreach (var w in new[] { camWindow, landWindow })
             {
-                var raw = w ? ComponentNamed(w.transform, "RawImage") : null;
-                if (raw && !ReferenceEquals(Get(raw, "texture"), camTex)) SetProp(raw, "texture", camTex);
+                var cw = w ? Window(w) : null; if (cw == null || !cw.raw) continue;
+                if (!ReferenceEquals(cw.tex != null ? cw.tex() : Get(cw.raw, "texture"), camTex)) SetProp(cw.raw, "texture", camTex);
             }
         }
         // each window's RawImage and its texture / uvRect getters, found once (review fixes, 2026-12-18: they were searched for and
         // read by reflection every frame)
         sealed class CamWin { public Component raw; public Func<Texture> tex; public Func<Rect> uv; }
         readonly Dictionary<GameObject, CamWin> camWins = new Dictionary<GameObject, CamWin>();
+        CamWin Window(GameObject window)
+        {
+            if (camWins.TryGetValue(window, out var cw) && (ReferenceEquals(cw.raw, null) || cw.raw)) return cw;
+            var found = ComponentNamed(window.transform, "RawImage");     // new, or its image destroyed
+            return camWins[window] = new CamWin { raw = found, tex = Getter<Texture>(found, "texture"), uv = Getter<Rect>(found, "uvRect") };
+        }
         void FitCameraWindow(GameObject window)
         {
             var r = (RectTransform)window.transform;
             if (!camSize.TryGetValue(r, out var s0)) { s0 = new Vector2(r.rect.width > 1f ? r.rect.width : 424f, r.rect.height > 1f ? r.rect.height : 240f); camSize[r] = s0; }
             float h0 = s0.y;
-            if (!camWins.TryGetValue(window, out var cw) || (!ReferenceEquals(cw.raw, null) && !cw.raw))   // new, or its image destroyed
-            {
-                var found = ComponentNamed(window.transform, "RawImage");
-                camWins[window] = cw = new CamWin { raw = found, tex = Getter<Texture>(found, "texture"), uv = Getter<Rect>(found, "uvRect") };
-            }
+            var cw = Window(window);
             var raw = cw.raw; var tex = !raw ? null : cw.tex != null ? cw.tex() : Get(raw, "texture") as Texture;
             float ta = tex && tex.height > 0 ? (float)tex.width / tex.height : 424f / 240f;
             float W = regCentre.sizeDelta.x * CameraInset, H = regCentre.sizeDelta.y * CameraInset, a = W / H;
@@ -930,8 +1013,9 @@ namespace A55BEvictor
                 SetProp(t, "color", Color.black); markTexts.Add(t);
             }
         }
-        // stations: the game's hardpoint sets, a set that mirrors the one before it (SymmetryWithPrev: the outer left / right pylons)
-        // joining it, named by its symmetry name (pilot: "group the pylon pairs to reduce clutter")
+        // stations: one per hardpoint set of the game, under its own name. The outer left and right pylons are two sets that can carry
+        // different stores, so each has its own box (pilot, 2026-12-21: "if different outer wing pylon loads are equipped then the
+        // display is incorrect"); the other pairs are one set, always loaded alike
         IList sets; int[] stationOf = new int[0]; readonly List<List<int>> stations = new List<List<int>>(); readonly List<string> stationNames = new List<string>();
         void Stations()
         {
@@ -939,17 +1023,15 @@ namespace A55BEvictor
             int n = sets?.Count ?? 0; stationOf = new int[n];
             for (int i = 0; i < n; i++)
             {
-                bool join = i > 0 && Get(sets[i], "SymmetryWithPrev") is bool b && b;
-                if (!join) { stations.Add(new List<int>()); string sym = Get(sets[i], "SymmetryName") as string, nm = Get(sets[i], "name") as string; stationNames.Add(((join || string.IsNullOrEmpty(sym)) ? nm : sym) ?? ("STATION " + (stations.Count))); }
-                else if (Get(sets[i], "SymmetryName") is string sym2 && sym2.Length > 0) stationNames[stationNames.Count - 1] = sym2;
-                stations[stations.Count - 1].Add(i); stationOf[i] = stations.Count - 1;
+                string nm = Get(sets[i], "name") as string; stations.Add(new List<int> { i }); stationNames.Add(string.IsNullOrEmpty(nm) ? "STATION " + stations.Count : nm); stationOf[i] = stations.Count - 1;
             }
         }
         // the stock tac screen boxes each station (weaponStationPanel: a faint green panel with an outline); ours: two columns of
         // boxes, the station's number and name over its store and rounds
         static readonly Color BoxFill = new Color(0f, 1f, 0f, .05f), BoxLine = new Color(.27f, .96f, .53f, .55f);
-        // the stores boxes on the health face (fractions of its region), 5 % in from each side
-        static readonly Rect StoresFrame = new Rect(.05f, .585f, .90f, .41f);
+        // the stores boxes on the health face (fractions of its region), 7 % in from each side
+        static readonly Rect HealthDrawing = new Rect(.02f, .0f, .96f, .57f);     // the aircraft drawing's box, above them
+        static readonly Rect StoresFrame = new Rect(.07f, .585f, .86f, .41f);     // the screen's frame covers 11.0 of its 185 mm on each side (pilot, 2026-12-21: "the left border of this screen is hiding"): the boxes start 14.5 mm in
         int StoresList(RectTransform region, Rect frac)
         {
             int n = stations.Count; if (n == 0) return 0;
@@ -977,19 +1059,28 @@ namespace A55BEvictor
             }
             return n;
         }
-        // a set's store (its mount's name) and rounds left (the game's weapons on its hardpoints, by hardpoint index)
-        (string store, int ammo, bool mounted) SetState(object set)
+        // a set's store (its mount's name) and rounds left: the game's weapons listed under its hardpoints' index, only those that hang on
+        // that very hardpoint (all our wing pylons share one index, so the index alone gave every pylon the whole wing's rounds)
+        // a mount whose prefab holds no Weapon (the Pave Spike pod) has no rounds to count: its name alone, never as spent
+        readonly Dictionary<UnityEngine.Object, bool> armedMounts = new Dictionary<UnityEngine.Object, bool>();
+        bool Armed(UnityEngine.Object mount)
+        {
+            if (armedMounts.TryGetValue(mount, out var armed)) return armed;
+            var weapon = mount.GetType().Assembly.GetType("Weapon", false); var prefab = Get(mount, "prefab") as GameObject;
+            return armedMounts[mount] = weapon == null || !prefab || prefab.GetComponentInChildren(weapon, true);
+        }
+        (string store, int ammo, bool mounted, bool armed) SetState(object set)
         {
             var mount = A55BCompat.MountOf(Get(set, "mount") ?? Get(set, "weaponMount"));   // 0.35: Loadout.Mount; 0.34.6: WeaponMount
-            if (!mount) return ("EMPTY", 0, false);
+            if (!mount) return ("EMPTY", 0, false, true);
             string name = Get(mount, "mountName") as string; var info = Get(mount, "info") as UnityEngine.Object;
             if (info && Get(info, "shortName") is string sn && sn.Length > 0) name = sn;
             int ammo = 0; var byIndex = Get(weaponManager, "HardpointsIndexes") as IDictionary;
             if (Get(set, "hardpoints") is IList hps && byIndex != null)
                 foreach (var hp in hps)
                     if (Get(hp, "HardpointIndex") is int idx && byIndex.Contains(idx) && byIndex[idx] is IList ws)
-                        foreach (var w in ws) if (w is UnityEngine.Object wo && wo && Get(w, "ammo") is int a) ammo += a;
-            return (string.IsNullOrEmpty(name) ? "STORE" : name, ammo, true);
+                        foreach (var w in ws) if (w is UnityEngine.Object wo && wo && ReferenceEquals(Get(w, "hardpoint"), hp) && Get(w, "ammo") is int a) ammo += a;
+            return (string.IsNullOrEmpty(name) ? "STORE" : name, ammo, true, Armed(mount));
         }
 
         // ---------------------------------------------------------------- engines: the thrust dials at our full thrust
@@ -1014,9 +1105,9 @@ namespace A55BEvictor
         {
             broken = true;
             // pilot, 2026-12-18 ("All screen except the flare/weapon screen at the top should be affected ... like in stock"): the four
-            // big screens take the game's blue screen; the strip (flares, weapon, ammo, lased targets) keeps working, so the game's HUD
-            // weapon and countermeasure apps stay off and our screen camera keeps drawing it (until then the strip went blue too and
-            // the HUD apps were given back). The HUD patches (wing gauge, stall angle) carry on.
+            // big screens take the game's blue screen; the strip (flares, weapon, ammo, lased targets) keeps working and our screen
+            // camera keeps drawing it (until then the strip went blue too). The HUD patches (wing gauge, stall angle) carry on, and
+            // since 2026-12-19 the game's HUD weapon and countermeasure apps show throughout (A55BPhysicalHud.HiddenApps is empty).
             var ga = Type.GetType("GameAssets, Assembly-CSharp");
             var inst = ga?.GetProperty("i", AnyStatic)?.GetValue(null, null) ?? UpStatic(ga, "i")?.GetValue(null);
             bsod = inst != null ? Get(inst, "BSOD") as Material : null;
@@ -1054,7 +1145,7 @@ namespace A55BEvictor
             public Component label, gauge, arcImg, maxLabel, limitSrc; public object wing; public RectTransform wingImg, arc, maxRect, body; public A55BSweepLimit limit;
             // made once at patch time (review fixes, 2026-12-18): the wing's angle and limit, the labels' text and colour, the sector's fill
             public Func<float> wingAngle, upperLimit; public Action<string> setLabel, setMax; public Func<Color> labelColour; public Action<Color> setMaxColour, setArcColour;
-            public Action<float> setArcFill; public int maxShown = int.MinValue;
+            public Action<float> setArcFill; public int maxShown = int.MinValue; public TfrLabel tfr;
         }
         readonly List<SweepGauge> sweepLabels = new List<SweepGauge>();
         FieldInfo fGaugeOpacity; readonly Vector3[] wingCorners = new Vector3[4];
@@ -1081,6 +1172,7 @@ namespace A55BEvictor
                 float m = limited ? sg.upperLimit() : 0f;
                 var text = WingText(Degrees(a));   // written each frame: the game's Refresh writes the commanded angle first
                 if (sg.setLabel != null) sg.setLabel(text); else SetProp(l, "text", text);
+                TfrFrame(sg.tfr);
                 if (fGaugeOpacity == null && sg.gauge) fGaugeOpacity = sg.gauge.GetType().GetField("opacity", Any);
                 float op = sg.gauge && fGaugeOpacity != null ? FastRead.Float(fGaugeOpacity, sg.gauge, 1f) : 1f;
                 // the MAX label: right of the body art, level with the WING label, its colour and visibility
@@ -1265,7 +1357,7 @@ namespace A55BEvictor
                     try { ap.SetValue(mxLabel, Enum.Parse(ap.PropertyType, v + "Left"), null); } catch { }
                 }
                 mx.SetActive(false);
-                sweepLabels.Add(new SweepGauge { label = lbl, wing = wingIf, gauge = gauge, wingImg = wing, arc = arc, arcImg = arcImg, limit = lim,
+                sweepLabels.Add(new SweepGauge { tfr = MakeTfrLabel(lbl), label = lbl, wing = wingIf, gauge = gauge, wingImg = wing, arc = arc, arcImg = arcImg, limit = lim,
                                                  maxLabel = mxLabel, maxRect = mx.transform as RectTransform, body = body,
                                                  wingAngle = Call<float>(wingIf, wingIf.GetType().GetMethod("GetWingAngle", Any, null, Type.EmptyTypes, null)),
                                                  upperLimit = Call<float>(wingIf, wingIf.GetType().GetMethod("GetUpperAngleLimit", Any, null, Type.EmptyTypes, null)),
@@ -1299,8 +1391,8 @@ namespace A55BEvictor
             {
                 if (t.name != "Altitude" || t.IsChildOf(gauge)) continue;
                 var ab = Box(t);
-                if (ab.xMax <= lb.xMin || ab.xMin >= lb.xMax || lb.yMax <= ab.yMin - LabelMargin * label.lossyScale.y) continue;
-                float down = lb.yMax - (ab.yMin - LabelMargin * label.lossyScale.y);
+                if (ab.xMax <= lb.xMin || ab.xMin >= lb.xMax || lb.yMax + lb.height <= ab.yMin - LabelMargin * label.lossyScale.y) continue;
+                float down = lb.yMax + lb.height - (ab.yMin - LabelMargin * label.lossyScale.y);   // a label's height left free for the TFR text over WING
                 if (down <= 0) continue;
                 label.position -= new Vector3(0, down, 0);
                 lb = Box(label);
@@ -1420,7 +1512,7 @@ namespace A55BEvictor
                     r.anchoredPosition = at;
                     float rot = mine ? -aircraft.transform.eulerAngles.y : img.transform.eulerAngles.z - mapRT.eulerAngles.z;
                     r.localRotation = Quaternion.Euler(0, 0, rot);
-                    SetProp(copy, "sprite", Get(img, "sprite")); SetProp(copy, "color", col);
+                    SetProp(copy, "sprite", Get(img, "sprite")); SetRaw(copy, "color", col);
                     if (mine) ownCopy = copy;
                 }
             for (int i = used; i < iconPool.Count; i++) if (iconPool[i]) iconPool[i].gameObject.SetActive(false);
@@ -1470,7 +1562,7 @@ namespace A55BEvictor
             if (block == null) block = new MaterialPropertyBlock();
             r.GetPropertyBlock(block);
             block.SetTexture("_BaseMap", tex); block.SetTexture("_EmissionMap", tex); block.SetVector("_BaseMap_ST", st);
-            block.SetFloat("_Smoothness", 0f); block.SetFloat("_Metallic", 0f);
+            block.SetFloat("_Smoothness", 0f); block.SetFloat("_Metallic", 1f);   // metallic: black reflects nothing (at 0 it kept a 4 % veil; pilot, 2026-12-21: no green background)
             float e = tex == Texture2D.blackTexture ? 0f : emission; block.SetColor("_EmissionColor", new Color(e, e, e));
             r.SetPropertyBlock(block);
         }
@@ -1492,7 +1584,7 @@ namespace A55BEvictor
                 circleLevel = level;
                 // as StatusGauges.Gauge.Update: 0.84 x value / maxValue
                 if (setCircleFill != null) setCircleFill(.84f * level); else pCircleFill.SetValue(heatCircle, .84f * level);
-                if (barGradient != null) { var c = barGradient.Evaluate(1f - level); if (setCircleColour != null) setCircleColour(c); else pCircleColor.SetValue(heatCircle, c); }
+                if (barGradient != null) { var c = A55BTheme.Tint(barGradient.Evaluate(1f - level)); if (setCircleColour != null) setCircleColour(c); else pCircleColor.SetValue(heatCircle, c); }
             }
             if (heatReading && Time.time >= nextHeatText)
             {
@@ -1625,11 +1717,12 @@ namespace A55BEvictor
             if (sets != null)
                 for (int g = 0; g < stations.Count; g++)
                 {
-                    string store = "EMPTY"; int rounds = 0; bool mounted = false;
-                    foreach (int i in stations[g]) { var st = SetState(sets[i]); if (st.mounted) { mounted = true; store = st.store; rounds += st.ammo; } }
+                    string store = "EMPTY"; int rounds = 0; bool mounted = false, armed = true;
+                    foreach (int i in stations[g]) { var st = SetState(sets[i]); if (st.mounted) { mounted = true; store = st.store; rounds += st.ammo; armed = st.armed; } }
+                    storesPanel?.Show(g, new A55BStoresPanel.Load { store = store, rounds = rounds, mounted = mounted, unarmed = !armed });
                     if (g < rowLeft.Count) Set(rowLeft[g], $"{g + 1}  {stationNames[g].ToUpperInvariant()}", LedTitle);
-                    if (g < rowRight.Count) Set(rowRight[g], mounted ? $"{store.ToUpperInvariant()}  x{rounds}" : "EMPTY", mounted ? (rounds > 0 ? LedOn : Amber) : LedTitle);
-                    var col = !mounted ? MarkNone : rounds > 0 ? MarkLoaded : MarkEmpty;
+                    if (g < rowRight.Count) Set(rowRight[g], mounted ? store.ToUpperInvariant() + (armed ? $"  x{rounds}" : "") : "EMPTY", mounted ? (rounds > 0 || !armed ? LedOn : Amber) : LedTitle);
+                    var col = !mounted ? MarkNone : rounds > 0 || !armed ? MarkLoaded : MarkEmpty;
                     for (int j = 0; j < hardpointMarks.Length && j < markImages.Count; j++)
                         if ((int)hardpointMarks[j].z < stationOf.Length && stationOf[(int)hardpointMarks[j].z] == g && markImages[j]) SetProp(markImages[j], "color", col);
                 }
@@ -1649,7 +1742,8 @@ namespace A55BEvictor
                 bool lost = !p || A55BCompat.PartDetached(p);
                 float hp = !lost ? FastRead.Float(fHp, p) : 0f;
                 Color c;
-                if (lost) c = Lost;
+                if (storesPanel != null) c = lost ? Color.black : hp >= 99.5f ? PartSound : hp >= 60f ? PartLight : hp >= RedThreshold ? PartWorse : PartSevere;
+                else if (lost) c = Lost;
                 else if (hp >= 99.5f) c = Healthy;
                 else { float cond = Mathf.Max(0f, (hp - RedThreshold) / (100f - RedThreshold)); c = new Color(1f, Mathf.Min(cond * 2f, 1f), 0f, Mathf.Lerp(.95f, .55f, cond)); }
                 SetProp(img, "color", c);
@@ -1659,7 +1753,7 @@ namespace A55BEvictor
         void Set(Component t, string text, Color? colour)
         {
             if (!t) return;
-            if (baseColour == null && Get(t, "color") is Color c0) baseColour = c0;
+            if (baseColour == null && Get(t, "color") is Color c0) baseColour = painted.TryGetValue(t, out var d0) ? d0 : c0;
             SetProp(t, "text", text); SetProp(t, "color", colour ?? baseColour ?? Color.white);
         }
 
@@ -1668,6 +1762,8 @@ namespace A55BEvictor
         {
             foreach (var kv in physHorn) RestorePhysicalHorn(kv.Key, kv.Value);   // the physical HUD outlives this aircraft
             physHorn.Clear();
+            DestroyTfrPage();
+            PagesOff();
             RestorePhysicalHud();   // our wing art off the game's HUD and its flare / weapon apps back on
             ownHider?.Dispose(); if (ourRT) { ourRT.Release(); Destroy(ourRT); }
             if (camTexWatching) { Application.logMessageReceived -= CamTexLog; camTexWatching = false; }

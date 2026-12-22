@@ -270,7 +270,7 @@ namespace A55BEvictor
                 if (!AnyNear(k)) continue;
                 float lo = k - 1, hi = k;
                 for (int i = 0; i < Refine; i++) { float mid = (lo + hi) * .5f; if (AnyNear(mid)) hi = mid; else lo = mid; }
-                return lo / (samples - 1);
+                return Mathf.Max(lo / (samples - 1), .001f);     // never 0: the game divides by the hinge's travel
             }
             return 1f;
         }

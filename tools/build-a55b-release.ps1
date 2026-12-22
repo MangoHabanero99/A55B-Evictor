@@ -18,6 +18,7 @@ if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "Could not read A55BBuilder.Ve
 $pkg = Get-Item (Join-Path $Build "A55BEvictor_$version.nobp") -ErrorAction Stop
 $bepinex = Join-Path $root "Unity\Blueprinter-Editor\Assets\Plugins\BepInEx (reference only)\BepInEx.dll"
 $unityEngine = "C:\Program Files (x86)\Steam\steamapps\common\Nuclear Option\NuclearOption_Data\Managed\UnityEngine.dll"
+$harmony = "C:\Program Files (x86)\Steam\steamapps\common\Nuclear Option\BepInEx\core\0Harmony.dll"   # HarmonyX, part of BepInEx: A55BTfrPatch.cs (never shipped)
 $editorDll = Join-Path $root "Unity\Blueprinter-Editor\Assets\Blueprinter\Mods\A-55B Evictor\Plugins\A55BEvictor.Runtime.dll"
 $credits = Join-Path $PSScriptRoot "CREDITS.txt"
 if (-not (Test-Path $credits)) { throw "$credits not found." }
@@ -38,7 +39,7 @@ $localTypes = @($localOnly | ForEach-Object { [regex]::Matches((Get-Content (Joi
 $sources = @((Get-ChildItem (Join-Path $PSScriptRoot "src\*.cs") | Sort-Object Name | Where-Object { $localOnly -notcontains $_.Name }).FullName) + $info
 $out = Join-Path $tmp "A55BEvictor.Runtime.dll"
 & (Join-Path $root "build-scripts-0.3.3\runtime\build-runtime.ps1") -Source $sources -Out $out -Define "A55B_RELEASE" `
-  -Reference $bepinex, $unityEngine -Resource "$($pkg.FullName),$($pkg.Name)", "$credits,CREDITS.txt"
+  -Reference $bepinex, $unityEngine, $harmony -Resource "$($pkg.FullName),$($pkg.Name)", "$credits,CREDITS.txt"
 if ($LASTEXITCODE -ne 0) { throw "Release compile failed ($LASTEXITCODE)." }
 
 # checks in a child process, so no assembly stays loaded and the file is not locked
@@ -48,6 +49,7 @@ $ErrorActionPreference = "Stop"
 $m = "C:\Program Files (x86)\Steam\steamapps\common\Nuclear Option\NuclearOption_Data\Managed"
 foreach ($d in Get-ChildItem $m -Filter *.dll) { try { if ($d.Name -notmatch '^(mscorlib|System|netstandard)') { $null = [Reflection.Assembly]::LoadFrom($d.FullName) } } catch {} }
 $null = [Reflection.Assembly]::LoadFrom($bepinex)
+$null = [Reflection.Assembly]::LoadFrom('C:\Program Files (x86)\Steam\steamapps\common\Nuclear Option\BepInEx\core\0Harmony.dll')
 $a = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes($dll))
 $fail = @()
 if ($a.GetName().Name -ne "A55BEvictor.Runtime") { $fail += "assembly name is $($a.GetName().Name)" }

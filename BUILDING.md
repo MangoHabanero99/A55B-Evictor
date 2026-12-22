@@ -6,6 +6,9 @@ The release is a single BepInEx plugin, `A55BEvictor.Runtime.dll`, published as 
 | --- | --- |
 | Airframe set-up for game 0.35 (audio, lift arms, joint guard, self-collision) and the game-version shims | [`src/A55BAirframe.cs`](src/A55BAirframe.cs), [`src/A55BCompat.cs`](src/A55BCompat.cs) |
 | Swing wing: sweep limit by stores, wing and glove drawing, wing flex, rigid drawing of sections, spoilers | [`src/A55BSweepLimit.cs`](src/A55BSweepLimit.cs), [`src/A55BWingHold.cs`](src/A55BWingHold.cs), [`src/A55BWingFlex.cs`](src/A55BWingFlex.cs), [`src/A55BRigidDraw.cs`](src/A55BRigidDraw.cs), [`src/A55BSweepRider.cs`](src/A55BSweepRider.cs), [`src/A55BSpoilers.cs`](src/A55BSpoilers.cs) |
+| Cockpit pages and colours: engine, stores, radar and terrain radar pages, start-up text, the player's HUD colour | [`src/A55BPage.cs`](src/A55BPage.cs), [`src/A55BPanels.cs`](src/A55BPanels.cs), [`src/A55BScreensPages.cs`](src/A55BScreensPages.cs), [`src/A55BScreensTheme.cs`](src/A55BScreensTheme.cs), [`src/A55BTheme.cs`](src/A55BTheme.cs), [`src/A55BTfrPage.cs`](src/A55BTfrPage.cs), [`src/A55BTfrPicture.cs`](src/A55BTfrPicture.cs), [`src/A55BTfrHud.cs`](src/A55BTfrHud.cs), [`src/A55BBootTerminals.cs`](src/A55BBootTerminals.cs), [`src/A55BBootTerminalsView.cs`](src/A55BBootTerminalsView.cs) |
+| Terrain following, the AI's low flight, overspeed warning | [`src/A55BTfr.cs`](src/A55BTfr.cs), [`src/A55BTfrCore.cs`](src/A55BTfrCore.cs), [`src/A55BTfrLaw.cs`](src/A55BTfrLaw.cs), [`src/A55BTfrScan.cs`](src/A55BTfrScan.cs), [`src/A55BTfrPatch.cs`](src/A55BTfrPatch.cs), [`src/A55BAiLow.cs`](src/A55BAiLow.cs), [`src/A55BAiLowLaw.cs`](src/A55BAiLowLaw.cs), [`src/A55BOverspeed.cs`](src/A55BOverspeed.cs) |
+| Aircraft stock shared with the SFB-81 | [`src/A55BSupply.cs`](src/A55BSupply.cs), [`src/A55BSharedPool.cs`](src/A55BSharedPool.cs) |
 | Cockpit: screens, physical HUD, dials and lamps, telemetry screen, boot-up, canopy, eject handle, cockpit shadows | [`src/A55BScreens.cs`](src/A55BScreens.cs), [`src/A55BPhysicalHud.cs`](src/A55BPhysicalHud.cs), [`src/A55BCockpit.cs`](src/A55BCockpit.cs), [`src/A55BTelemetry.cs`](src/A55BTelemetry.cs), [`src/A55BBoot.cs`](src/A55BBoot.cs), [`src/A55BCanopy.cs`](src/A55BCanopy.cs), [`src/A55BEjectHandle.cs`](src/A55BEjectHandle.cs), [`src/A55BCockpitShadows.cs`](src/A55BCockpitShadows.cs) |
 | Landing gear, gear doors and air brake from the Blender clips | [`src/A55BGearClip.cs`](src/A55BGearClip.cs), [`src/A55BGearDoors.cs`](src/A55BGearDoors.cs), [`src/A55BBrakeClip.cs`](src/A55BBrakeClip.cs) |
 | Engines: reheat, nozzle petals, nozzle loss, intake fans | [`src/A55BReheat.cs`](src/A55BReheat.cs), [`src/A55BNozzlePetals.cs`](src/A55BNozzlePetals.cs), [`src/A55BNozzleLoss.cs`](src/A55BNozzleLoss.cs), [`src/A55BIntakeFans.cs`](src/A55BIntakeFans.cs) |
@@ -17,7 +20,7 @@ The release is a single BepInEx plugin, `A55BEvictor.Runtime.dll`, published as 
 | `A55BEvictor_<version>.nobp`: the Blueprinter package | embedded resource, built in Unity |
 | `CREDITS.txt`: third-party credits | embedded resource, [`CREDITS.txt`](CREDITS.txt) |
 
-Nothing is obfuscated. The code reaches the game's types by reflection, so it compiles against the Unity engine modules and BepInEx only.
+Nothing is obfuscated. The code reaches the game's types by reflection, so it compiles against the Unity engine modules, BepInEx and its Harmony only. Harmony is used for one patch: a prefix on `ControlsFilter.Filter`, which acts on A-55Bs only and carries the terrain following ([`src/A55BTfrPatch.cs`](src/A55BTfrPatch.cs)).
 
 ## Compiler and references
 
@@ -26,7 +29,7 @@ Nothing is obfuscated. The code reaches the game's types by reflection, so it co
 - References, all from the installed game's `NuclearOption_Data/Managed` folder unless stated:
   - `mscorlib`, `netstandard`, `System`, `System.Core`;
   - `UnityEngine` and its Core, Animation, ParticleSystem, Physics and Audio modules;
-  - `BepInEx.dll` 5.4.23.4, from `BepInEx/core`.
+  - `BepInEx.dll` 5.4.23.4 and `0Harmony.dll`, from `BepInEx/core`.
 - The package goes in with `-resource:<path>,A55BEvictor_<version>.nobp`, the credits with `-resource:<path>,CREDITS.txt`.
 
 [`tools/build-runtime.ps1`](tools/build-runtime.ps1) runs the compiler. [`tools/build-a55b-release.ps1`](tools/build-a55b-release.ps1) is the release step used for this mod (and [`tools/build-a55b-runtime.ps1`](tools/build-a55b-runtime.ps1) builds the copies used while developing). They expect the author's project layout, a Unity project that builds the `.nobp`, so read them as a description of the steps rather than scripts to run elsewhere.

@@ -40,11 +40,12 @@ namespace A55BEvictor
         // is about 255 px at the same HUD scale; the art is drawn at this share of that fit
         const float PhysicalArtScale = .5f;
         const string BodyArtName = "(?i)fuselage|body|plane|aircraft";   // the AB-4's own fuselage art among the gauge's renderers
-        static readonly string[] HiddenApps =
-        {
-            "NuclearOption.PhysicalHUD.PhysicalCounterMeasureIndicator", "NuclearOption.PhysicalHUD.PhysicalWeaponIndicator",
-            "CountermeasureIndicator", "WeaponIndicator",
-        };
+        // HUD apps switched off while they show this aircraft, one type name a line. Pilot, 2026-12-19: "Add back on flares/jammer and
+        // weapon select to visual HUD like stock planes have": the list is empty, so the game's weapon and countermeasure apps show as
+        // on any stock aircraft (the cockpit strip shows them as well). Were: the physical and legacy CounterMeasure / Weapon indicators
+        // ("NuclearOption.PhysicalHUD.PhysicalCounterMeasureIndicator", "NuclearOption.PhysicalHUD.PhysicalWeaponIndicator",
+        // "CountermeasureIndicator", "WeaponIndicator").
+        static readonly string[] HiddenApps = { };
         static Type[] hiddenAppTypes; static Type physWingGaugeType, hudModeManagerType;
         readonly List<(GameObject go, Component app, bool legacy)> hudHidden = new List<(GameObject, Component, bool)>();
 
@@ -62,7 +63,7 @@ namespace A55BEvictor
             // made once at patch time (review fixes, 2026-12-18): the wing's angle and limit, the labels' text and colour, the
             // label's letter bounds
             public Func<float> wingAngle, upperLimit; public Action<string> setLabel, setMax; public Func<Color> labelColour;
-            public Action<Color> setMaxColour; public Func<Bounds> textBoundsOf; public int maxShown = int.MinValue;
+            public Func<float> labelSize; public Action<float> setMaxSize; public Action<Color> setMaxColour; public Func<Bounds> textBoundsOf; public int maxShown = int.MinValue; public float maxSize; public TfrLabel tfr;
         }
         static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
         // Pilot, 2026-12-18: "tweak the position of the swept wing slightly on the HUD indicator to match where the arrow is and to
@@ -128,7 +129,7 @@ namespace A55BEvictor
                         hudHidden.Add((app.gameObject, app, t.Namespace != "NuclearOption.PhysicalHUD"));
                         if (!hudHideLogged) { hudHideLogged = true; Debug.Log("A55BScreens: HUD weapon and countermeasure apps off (the cockpit strip shows them)"); }
                     }
-                if (hudHidden.Count >= 2) appsPending = false;   // the weapon and the countermeasure app of this HUD mode
+                if (hudHidden.Count >= hiddenAppTypes.Length / 2) appsPending = false;   // one app a type in this HUD mode (physical or legacy)
             }
             for (int i = hudHidden.Count - 1; i >= 0; i--)
             {
@@ -261,8 +262,9 @@ namespace A55BEvictor
             pw.wingAngle = Call<float>(wingIf, wt.GetMethod("GetWingAngle", Any, null, Type.EmptyTypes, null));
             pw.upperLimit = Call<float>(wingIf, wt.GetMethod("GetUpperAngleLimit", Any, null, Type.EmptyTypes, null));
             pw.setLabel = Setter<string>(pw.label, "text"); pw.setMax = Setter<string>(pw.maxLabel, "text");
-            pw.labelColour = Getter<Color>(pw.label, "color"); pw.setMaxColour = Setter<Color>(pw.maxLabel, "color");
+            pw.labelColour = Getter<Color>(pw.label, "color"); pw.setMaxColour = Setter<Color>(pw.maxLabel, "color"); pw.labelSize = Getter<float>(pw.label, "fontSize"); pw.setMaxSize = Setter<float>(pw.maxLabel, "fontSize"); pw.maxSize = float.NaN;
             pw.textBoundsOf = Getter<Bounds>(pw.label, "textBounds");
+            pw.tfr = MakeTfrLabel(pw.label);
             Debug.Log("A55BScreens: physical HUD wing gauge is the A-55B's");
             return pw;
         }
@@ -389,6 +391,7 @@ namespace A55BEvictor
                     var text = WingText(Degrees(a));   // written each frame: the game's Refresh writes the commanded angle first
                     if (pw.setLabel != null) pw.setLabel(text); else SetProp(pw.label, "text", text);
                     ClearOfArt(pw);
+                    TfrFrame(pw.tfr);
                 }
                 if (pw.maxLabel)
                 {
@@ -398,6 +401,7 @@ namespace A55BEvictor
                     {
                         int md = Degrees(m);
                         if (md != pw.maxShown) { pw.maxShown = md; if (pw.setMax != null) pw.setMax(MaxText(md)); else SetProp(pw.maxLabel, "text", MaxText(md)); }
+                        if (pw.labelSize != null && pw.setMaxSize != null) { float size = pw.labelSize(); if (size != pw.maxSize) { pw.maxSize = size; pw.setMaxSize(size); } }     // also after the player changes the HUD's text size
                         if (pw.maxLabel is Behaviour mb) mb.enabled = pw.label is Behaviour lb && lb.enabled;
                         if (pw.labelColour != null && pw.setMaxColour != null) pw.setMaxColour(pw.labelColour());
                         else if (Get(pw.label, "color") is Color lc) SetProp(pw.maxLabel, "color", lc);
@@ -502,7 +506,7 @@ namespace A55BEvictor
             }
             if (pw.stockOff != null) foreach (var r in pw.stockOff) if (r) r.enabled = true;
             if (pw.labelT) pw.labelT.localPosition = pw.labelBase;
-            foreach (var c in new Component[] { pw.wing, pw.body, pw.maxLabel, pw.dial, pw.command }) if (c) Destroy(c.gameObject);   // the dial with its arc, pointer, mark and sector
+            foreach (var c in new Component[] { pw.wing, pw.body, pw.maxLabel, pw.dial, pw.command, pw.tfr?.label }) if (c) Destroy(c.gameObject);   // the dial with its arc, pointer, mark and sector
             foreach (var mesh in new[] { pw.wingMesh, pw.bodyMesh, pw.sectorMesh, pw.arcMesh, pw.redArcMesh, pw.pointerMesh, pw.tickMesh }) if (mesh) Destroy(mesh);
         }
 

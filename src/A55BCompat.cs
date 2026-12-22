@@ -12,6 +12,7 @@
 //                  A-55B's Turbofans). Remove it when the prefab is rebuilt against the 0.35 assemblies.
 // One log line per spawn, nothing per frame.
 using System;
+using System.Linq;
 using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
@@ -328,6 +329,14 @@ namespace A55BEvictor
             catch (Exception) { return null; }
         }
 
+        /// <summary>An aircraft definition by one of its text fields; null while the encyclopedia is not loaded or has none.</summary>
+        internal static UnityEngine.Object AircraftBy(string field, string value)
+        {
+            var list = Get<IEnumerable>(EncyclopediaInstance(), "aircraft"); if (list == null) return null;
+            foreach (var d in list) if (d is UnityEngine.Object o && o && Get<string>(d, field) == value) return o;
+            return null;
+        }
+
         static List<GameObject> stockPrefabs;
         static List<GameObject> StockPrefabs()
         {
@@ -463,6 +472,57 @@ namespace A55BEvictor
         }
         static bool terrainClipSearched; static AudioClip terrainClip;
 
+        // ---- stock assets renamed in 0.35 ----
+        // Blueprinter patches stock assets by name; 0.35 has no "bulletImpact1", "waterImpactSmall" or "groundHit_20mm" ("Patch ...
+        // unresolved" in LogOutput.log), and guns have a new concrete effect. Left empty: no sound when a part is hit, no splash under the
+        // crew capsule, no dirt or concrete puffs under the 25mm guns. Only empty fields are filled, on the prefabs, before a spawn: the
+        // sound most of the AB-4's parts have, the splash of a stock capsule, the effects of the stock mount (one line per gun mount).
+        static readonly (string ours, string stock)[] GunMounts = { ("A55B_bare_gun_25mm_trainer_pod", "gun_25mm_trainer_pod"), ("A55B_gun_25mm_bay", "gun_25mm_trainer_pod") };
+        static readonly string[] ImpactEffects = { "impactEffectGround", "impactEffectConcrete", "impactEffectArmor", "impactEffectWater" };
+        /// <summary>True when nothing is left to do; false while the encyclopedia is not complete yet.</summary>
+        public static bool FillRenamedAssets()
+        {
+            var ours = Get<GameObject>(AircraftBy("jsonKey", JsonKey), "unitPrefab"); var stock = StockPrefabs();
+            var mounts = Get<IEnumerable>(EncyclopediaInstance(), "weaponMounts"); if (!ours || stock.Count == 0 || mounts == null) return false;
+            var game = Type.GetType("Encyclopedia, Assembly-CSharp", true).Assembly; Type part = game.GetType("UnitPart", true), gun = game.GetType("Gun", true), capsule = game.GetType("EscapeCapsule", true); var missing = new List<string>();     // named together at the end: one missing asset does not keep the others away
+
+            var silent = ours.GetComponentsInChildren(part, true).Where(p => !Get<AudioClip>(p, "hitSound")).ToArray();
+            if (silent.Length > 0)
+            {
+                var hit = stock[0].GetComponentsInChildren(part, true).Select(p => Get<AudioClip>(p, "hitSound")).Where(c => c).GroupBy(c => c).OrderByDescending(g => g.Count()).Select(g => g.Key).FirstOrDefault();
+                if (!hit) missing.Add("stock hit sound"); else foreach (var p in silent) Set(p, "hitSound", hit);
+            }
+            var dry = ours.GetComponentsInChildren(capsule, true).Where(c => !Get<GameObject>(c, "splashPrefab")).ToArray();
+            if (dry.Length > 0)
+            {
+                var splash = stock.SelectMany(p => p.GetComponentsInChildren(capsule, true)).Select(c => Get<GameObject>(c, "splashPrefab")).FirstOrDefault(g => g);
+                if (!splash) missing.Add("stock capsule splash"); else foreach (var c in dry) Set(c, "splashPrefab", splash);
+            }
+            foreach (var (mine, theirs) in GunMounts)
+            {
+                GameObject to = null, from = null;
+                foreach (var m in mounts)
+                    if (m is UnityEngine.Object mount && mount) { if (mount.name == mine) to = Get<GameObject>(m, "prefab"); else if (mount.name == theirs) from = Get<GameObject>(m, "prefab"); }
+                if (!to) return false; var source = from ? from.GetComponentInChildren(gun, true) : null; if (!source) { missing.Add("stock gun " + theirs); continue; }
+                foreach (var g in to.GetComponentsInChildren(gun, true)) foreach (var effect in ImpactEffects) if (!Get<GameObject>(g, effect)) Set(g, effect, Get<GameObject>(source, effect));
+            }
+            if (missing.Count > 0) throw new Exception("not found: " + string.Join(", ", missing));
+            return true;
+        }
+        // ---- the empty first option ----
+        // Every stock hardpoint set's weaponOptions begins with an empty entry, and the game counts on it: a saved mission's loadout is looked
+        // up from the second entry on (SavedWeaponMount.GetWeaponMount: "Could not find ... in HardpointSet" for our first ones, found
+        // by another way after that), and the mission editor takes the second as a set's default. Ours began with a weapon (last code
+        // check, 2026-12-21). On the prefab, once Blueprinter has filled its lists.
+        /// <summary>True when nothing is left to do.</summary>
+        public static bool AddEmptyOptions()
+        {
+            var ours = Get<GameObject>(AircraftBy("jsonKey", JsonKey), "unitPrefab"); if (!ours) return false;
+            var type = Type.GetType("WeaponManager, Assembly-CSharp", true); var manager = ours.GetComponentInChildren(type, true);
+            if (!manager || !(Fld(type, "hardpointSets")?.GetValue(manager) is IEnumerable sets)) throw new Exception("no hardpoint sets");
+            foreach (var set in sets) if (Get<IList>(set, "weaponOptions") is IList options && options.Count > 0 && options[0] is UnityEngine.Object first && first) options.Insert(0, null);
+            return true;
+        }
         // ---- canopy glass textures (0.35) ----
         // Blueprinter patches stock textures by name; 0.35 has no "canopyGrime" or "scratches_detail" ("Patch ... unresolved"), so
         // our copies of the AB-4's glass (A55B Canopy Glass Gold / Inner) load with those slots empty and draw milky white.

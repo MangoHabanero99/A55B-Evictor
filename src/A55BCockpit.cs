@@ -23,7 +23,8 @@ namespace A55BEvictor
         public const int IAS = 0, AltHundreds = 1, AltThousands = 2, Vsi = 3, G = 4, PeakG = 5, ClockH = 6, ClockM = 7, ClockS = 8,
                          ThrottleL = 10, ThrottleR = 11, Sweep = 12, GearDown = 13, Yaw = 14, BrakeL = 15, BrakeR = 16,
                          Flap = 20, Airbrake = 21, ParkBrake = 22, Laser = 23, Rwr = 24, Ecm = 25, Bay = 26, Caution = 27,
-                         FireL = 28, FireR = 29, GearGreen = 30, AbL = 31, AbR = 32, RunL = 33, RunR = 34, GearOut = 35;
+                         FireL = 28, FireR = 29, GearGreen = 30, AbL = 31, AbR = 32, RunL = 33, RunR = 34, GearOut = 35, Tfr = 36;
+        // (Laser, 23, has no lamp since 2026-12-21: pilot, "replace LSR button with TFR button"; the LASER field is on the top screen)
         // (Caution, 27, has no lamp since 2026-12-15: the pilot's row redesign put GEAR in its place)
 
         public Transform[] dial = new Transform[0];
@@ -182,7 +183,7 @@ namespace A55BEvictor
         Func<object, bool> isLocal; AudioSource rwrSource; AudioClip rwrClip; bool rwrLooked, rwrMade;
         void RwrTone()
         {
-            bool locked = Time.time < rwrTargetUntil;
+            bool locked = Time.time < rwrTargetUntil && Time.timeScale > 0f;     // quiet in a pause, which also stops the lock's clock
             if (!locked) { if (rwrSource && rwrSource.isPlaying) rwrSource.Stop(); return; }
             if (!rwrLooked) { rwrLooked = true; isLocal = LocalTest(); }
             bool local = false;
@@ -354,6 +355,7 @@ namespace A55BEvictor
             return 0f;
         }
 
+        A55BTfr tfr;
         bool Lit(int source, int index)
         {
             switch (source)
@@ -366,6 +368,12 @@ namespace A55BEvictor
                 case Laser: { var ld = FastRead.Object(fLaser, aircraft) as Component; if (!ld) return false; if (fLased == null) fLased = Up(ld.GetType(), "lasedTargets"); return FastRead.Object(fLased, ld) is ICollection c && c.Count > 0; }
                 // one blink per radar blip; flashing while a radar has us as its target (RadarPing)
                 case Rwr: return Time.time < rwrBlinkUntil || (Time.time < rwrTargetUntil && Mathf.Repeat(Time.time * rwrFlashHz, 1f) < .5f);
+                // the terrain following: steady while on, flashing for the seconds after it has failed
+                case Tfr:
+                    if (!tfr) tfr = GetComponent<A55BTfr>();
+                    if (!tfr) return false;
+                    var ts = tfr.State;
+                    return ts == A55BTfr.Show.Fail ? Mathf.Repeat(Time.time * gearFlashHz, 1f) < .5f : ts != A55BTfr.Show.Off && ts != A55BTfr.Show.None;
                 case AbL: return Reheat(0);
                 case AbR: return Reheat(1);
                 // pilot: "ENG 1 2 start should stay lit if engine is on, off if engine is off"
@@ -377,15 +385,9 @@ namespace A55BEvictor
                 case FireL: return !Operable(0);
                 case FireR: return !Operable(1);
                 case GearGreen: return GearState(index) > 0;
-                // the annunciator GEAR: steady with every leg down and locked, flashing while any leg moves or has broken off,
-                // dark with the gear stowed
-                case GearOut:
-                {
-                    if (!gear) return false;
-                    bool any = false, unsafeGear = false;
-                    for (int i = 0; i < gear.foldDriver.Length; i++) { int s = GearState(i); if (s != GearOff) any = true; if (s == GearMoving || s == GearGone) unsafeGear = true; }
-                    return any && (!unsafeGear || Mathf.Repeat(Time.time * gearFlashHz, 1f) < .5f);
-                }
+                // the annunciator GEAR: dark with the gear stowed, otherwise steady in the colour of the legs' own lamps (it flashed
+                // while a leg moved or was broken off until 2026-12-21; pilot: "gear light is blinking for some unknown reason, fix")
+                case GearOut: return GearWorst() != GearOff;
             }
             return false;
         }
@@ -394,8 +396,8 @@ namespace A55BEvictor
         // gear lamp (one per leg) is off with the leg stowed, green down and locked, amber in transit and red once the leg has
         // broken off. The lamp's emission takes the state's colour through a property block (the lit art is white letters).
         public Color gearDownColour = new Color(.3f, 1f, .45f), gearTransitColour = new Color(1f, .68f, .12f), gearBrokenColour = new Color(1f, .18f, .12f);
-        public float gearLampEmission = 2.2f;   // as the builder's LampOn
-        public float gearFlashHz = 2f;          // the GEAR annunciator's flash while the gear is unsafe
+        public float gearLampEmission = 1.6f;   // as the builder's LampOn
+        public float gearFlashHz = 2f;          // the TFR lamp's flash after a failure
         const int GearOff = 0, GearLocked = 1, GearMoving = 2, GearGone = 3;
         int GearState(int index)
         {
@@ -404,17 +406,20 @@ namespace A55BEvictor
             float f = gear.Fold(index);
             return f < .01f ? GearLocked : f > .99f ? GearOff : GearMoving;
         }
+        // the GEAR annunciator's: red with any leg broken off, amber while any moves, green with those that are out locked
+        int GearWorst() { int worst = GearOff; if (gear) for (int i = 0; i < gear.foldDriver.Length; i++) worst = Mathf.Max(worst, GearState(i)); return worst; }
         int[] gearShown;
         void GearLampColour(int i)
         {
             if (gearShown == null || gearShown.Length != lamp.Length) { gearShown = new int[lamp.Length]; for (int k = 0; k < gearShown.Length; k++) gearShown[k] = -1; }
-            int s = GearState(lampIndex[i]);
+            int s = lampSource[i] == GearOut ? GearWorst() : GearState(lampIndex[i]);
             if (s == GearOff || s == gearShown[i]) return;
             gearShown[i] = s;
             var c = s == GearLocked ? gearDownColour : s == GearMoving ? gearTransitColour : gearBrokenColour;
             if (gearBlock == null) gearBlock = new MaterialPropertyBlock();
             lamp[i].GetPropertyBlock(gearBlock);
             gearBlock.SetColor("_EmissionColor", new Color(c.r * gearLampEmission, c.g * gearLampEmission, c.b * gearLampEmission).gamma);
+            gearBlock.SetColor("_BaseColor", c);
             lamp[i].SetPropertyBlock(gearBlock);
         }
         MaterialPropertyBlock gearBlock;
@@ -434,10 +439,51 @@ namespace A55BEvictor
         // VSI filters run only while the camera follows this aircraft (its own pilot in any view, or a spectator).
         public Light[] cabinFloods = new Light[0];
         bool viewed;
+        // Pilot, 2026-12-19: "Cockpit light flickers on and off depending on brightness". The floods shipped as RenderMode Auto: URP
+        // gives each renderer only so many additional lights, ranked by importance and then by how bright each light is at the
+        // renderer, so the dim floods (0.3) dropped out whenever a brighter light (landing light, nav lights, another aircraft's or a
+        // base's lights) took their slot, and came back when it dimmed or left. Important (ForcePixel) lights are ranked first.
+        // Pilot, 2026-12-21: dim the warm floods in daylight so direct sun & canopy-frame shadows dominate (full brightness at night).
+        const LightRenderMode FloodRenderMode = LightRenderMode.ForcePixel;
+        const float FloodDayIntensity = .05f, FloodNightIntensity = .30f, SunDayElev = 8f, SunNightElev = -4f;
+        static bool sunLookupDone; static FieldInfo fLevelSun; static Type tLevelInfo; UnityEngine.Object levelInfoObj;
+        float floodClock = -1f, levelClock = -1f;
+
+        void UpdateFloodDayNight()
+        {
+            if (cabinFloods == null || cabinFloods.Length == 0 || Time.time < floodClock) return;
+            floodClock = Time.time + .5f;
+            float darkness = 0f;
+            if (!sunLookupDone)
+            {
+                sunLookupDone = true;
+                var asm = aircraft ? aircraft.GetType().Assembly : null;
+                tLevelInfo = asm?.GetType("LevelInfo", false);
+                fLevelSun = tLevelInfo?.GetField("sun", Any);
+            }
+            if (fLevelSun != null)
+            {
+                if (!levelInfoObj && Time.time >= levelClock) { levelClock = Time.time + 2f; levelInfoObj = FindObjectOfType(tLevelInfo); }
+                var sun = levelInfoObj ? fLevelSun.GetValue(levelInfoObj) as Light : null;
+                if (sun)
+                {
+                    float elev = Mathf.Asin(Mathf.Clamp(-sun.transform.forward.y, -1f, 1f)) * Mathf.Rad2Deg;
+                    darkness = Mathf.Clamp01(Mathf.InverseLerp(SunDayElev, SunNightElev, elev));
+                }
+            }
+            float intensity = Mathf.Lerp(FloodDayIntensity, FloodNightIntensity, darkness);
+            foreach (var l in cabinFloods) if (l) l.intensity = intensity;
+        }
 
         void SetCockpitOnly(bool on)
         {
-            foreach (var l in cabinFloods) if (l && l.enabled != on) l.enabled = on;
+            foreach (var l in cabinFloods)
+            {
+                if (!l) continue;
+                if (l.renderMode != FloodRenderMode) l.renderMode = FloodRenderMode;
+                if (l.enabled != on) l.enabled = on;
+            }
+            if (on) { floodClock = -1f; UpdateFloodDayNight(); }
             if (!on)
             {
                 foreach (var r in lamp) if (r && r.enabled) r.enabled = false;
@@ -473,6 +519,7 @@ namespace A55BEvictor
             {
                 var e = transform.eulerAngles;   // the aircraft's attitude: nose up +, right wing down +
                 Apply(Value, Lit, -Mathf.DeltaAngle(0f, e.x), -Mathf.DeltaAngle(0f, e.z));
+                UpdateFloodDayNight();
             }
             KeepCockpitNearClip(inCockpit);
             A55BCockpitShadows.Keep(this, inCockpit);
@@ -594,13 +641,19 @@ namespace A55BEvictor
             {
                 if (!lamp[i]) continue;
                 bool on = boot == A55BBoot.Cold ? false : boot == A55BBoot.LampTest ? true : lit(lampSource[i], lampIndex[i]);
-                if (on && lampSource[i] == GearGreen) GearLampColour(i);
+                if (on && (lampSource[i] == GearGreen || lampSource[i] == GearOut)) GearLampColour(i);
                 if (lamp[i].enabled != on) lamp[i].enabled = on;
             }
             BootCaps(boot);
             if (readout.Length > 0)
             {
                 if (readoutText == null) MakeReadouts();
+            A55BTheme.Poll();
+            if (themeSeen != A55BTheme.Version)   // the player's HUD colour has changed
+            {
+                themeSeen = A55BTheme.Version;
+                foreach (var t in readoutText) if (t) t.GetType().GetProperty("color")?.SetValue(t, A55BTheme.Tint(readoutColour), null);
+            }
                 for (int i = 0; i < readout.Length && i < readoutText.Length; i++)
                 {
                     if (!readoutText[i]) continue;
@@ -649,7 +702,7 @@ namespace A55BEvictor
             }
         }
 
-        Component[] readoutText; int[] readoutShown; PropertyInfo pText;
+        int themeSeen; Component[] readoutText; int[] readoutShown; PropertyInfo pText;
         const float ReadoutUnits = 100f;
         // the readouts' texts: the game's TextMeshPro (3D) in its own font, auto-sized to each window, centred
         void MakeReadouts()
@@ -679,7 +732,7 @@ namespace A55BEvictor
                 if (font) Set("font", font);
                 Set("enableWordWrapping", false); Set("enableAutoSizing", true); Set("fontSizeMin", .5f); Set("fontSizeMax", 200f);
                 var al = tmp.GetProperty("alignment"); if (al != null) al.SetValue(c, Enum.ToObject(al.PropertyType, 514), null);   // centre
-                Set("color", readoutColour); Set("text", "");
+                Set("color", A55BTheme.Tint(readoutColour)); Set("text", "");
                 var mr = go.GetComponent<MeshRenderer>(); if (mr) { mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; mr.receiveShadows = false; }
                 readoutText[i] = c;
             }

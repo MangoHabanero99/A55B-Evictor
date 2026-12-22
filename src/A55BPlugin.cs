@@ -15,7 +15,21 @@ namespace A55BEvictor
     [BepInDependency("com.nikkorap.blueprinter", "2.2.0")]
     public sealed class Plugin : BaseUnityPlugin
     {
-        void Awake() { Logger.LogInfo("A-55B Evictor runtime " + ReleaseInfo.Version + " loaded."); }
+        // TFR height (evictor.a55b.cfg, or the in-game Configuration Manager): taken at once, also while the TFR flies
+        void Awake()
+        {
+            var height = Config.Bind("Terrain following", "Height", 25, new BepInEx.Configuration.ConfigDescription(
+                "Height over the ground the terrain following holds, in metres. Hold Flight Assist to switch it on and off.",
+                new BepInEx.Configuration.AcceptableValueList<int>(25, 50, 75)));
+            A55BTfr.ClearanceMetres = height.Value;
+            height.SettingChanged += (s, e) => A55BTfr.ClearanceMetres = height.Value;
+            // the stock shared with the SFB-81 (A55BSupply): from the next mission on
+            var share = Config.Bind("Aircraft stock", "Share with SFB-81", true,
+                "The A-55B and the SFB-81 share one stock of aircraft: an SFB-81 built or returned can be flown as either. Off: each has its own, and in a mission that stocks only SFB-81s there are no A-55Bs in stock. Takes effect when the next mission starts. In multiplayer the host's setting counts.");
+            A55BSupply.Share = share.Value;
+            share.SettingChanged += (s, e) => A55BSupply.Share = share.Value;
+            Logger.LogInfo("A-55B Evictor runtime " + ReleaseInfo.Version + " loaded.");
+        }
 
         // Game 0.35: rebuild the A-55B's default loadout once Blueprinter has put it in the encyclopedia (A55BCompat). Checked
         // every 2 s (a reflection walk of the encyclopedia's aircraft list); after that only a reloaded definition does any work.
@@ -24,36 +38,44 @@ namespace A55BEvictor
         // loaded it); once both jobs are done the poll only asks A55BCompat.EncyclopediaUnchanged (encyclopedia, list length, our
         // definition's parameters) and runs them again when something changed; a job that throws is retried, and only after
         // MaxFailures throws in a row is it given up, with one warning.
+        // One line per job; each returns true when nothing is left to do.
         const int MaxFailures = 3;
-        float nextLoadoutCheck; int loadoutFailures, hudExtrasFailures; bool loadoutDone, hudExtrasDone;
+        sealed class Job { public string name; public System.Func<bool> run; public bool done; public int failures; public bool Live => failures < MaxFailures; }
+        readonly Job[] jobs =
+        {
+            new Job { name = "default loadout", run = A55BCompat.ApplyDefaultLoadout },
+            new Job { name = "physical HUD extras", run = A55BCompat.FillPhysicalHudExtras },
+            new Job { name = "hit sounds and effects", run = A55BCompat.FillRenamedAssets },
+            new Job { name = "empty weapon options", run = A55BCompat.AddEmptyOptions },
+        };
+        float nextCheck;
         void Update()
         {
-            if (Time.unscaledTime < nextLoadoutCheck) return;
-            nextLoadoutCheck = Time.unscaledTime + 2f;
-            bool loadoutLive = loadoutFailures < MaxFailures, hudLive = hudExtrasFailures < MaxFailures;
-            if (!loadoutLive && !hudLive) { enabled = false; return; }
-            if ((loadoutDone || !loadoutLive) && (hudExtrasDone || !hudLive))
+            A55BSupply.Step();   // the stock shared with the SFB-81 (host only)
+            if (Time.unscaledTime < nextCheck) return;
+            nextCheck = Time.unscaledTime + 2f;
+            bool live = false, settled = true;
+            foreach (var job in jobs) { live |= job.Live; settled &= job.done || !job.Live; }
+            if (!live) return;
+            if (settled)
             {
                 bool unchanged;
                 try { unchanged = A55BCompat.EncyclopediaUnchanged(); } catch (System.Exception) { unchanged = false; }
                 if (unchanged) return;
             }
-            if (loadoutLive)
-                try { loadoutDone = A55BCompat.ApplyDefaultLoadout(); loadoutFailures = 0; }
-                catch (System.Exception e)
-                {
-                    loadoutDone = false;
-                    if (++loadoutFailures >= MaxFailures) Logger.LogWarning("A-55B 0.35 default loadout failed: " + e.Message);
-                }
-            if (hudLive)
-                try { hudExtrasDone = A55BCompat.FillPhysicalHudExtras(); hudExtrasFailures = 0; }
-                catch (System.Exception e)
-                {
-                    hudExtrasDone = false;
-                    if (++hudExtrasFailures >= MaxFailures) Logger.LogWarning("A-55B 0.35 physical HUD extras failed: " + e.Message);
-                }
-            if ((loadoutDone || loadoutFailures >= MaxFailures) && (hudExtrasDone || hudExtrasFailures >= MaxFailures))
-                try { A55BCompat.RememberEncyclopedia(); } catch (System.Exception) { }
+            settled = true;
+            foreach (var job in jobs)
+            {
+                if (job.Live)
+                    try { job.done = job.run(); job.failures = 0; }
+                    catch (System.Exception e)
+                    {
+                        job.done = false;
+                        if (++job.failures >= MaxFailures) Logger.LogWarning("A-55B 0.35 " + job.name + " failed: " + e.Message);
+                    }
+                settled &= job.done || !job.Live;
+            }
+            if (settled) try { A55BCompat.RememberEncyclopedia(); } catch (System.Exception) { }
         }
     }
 }

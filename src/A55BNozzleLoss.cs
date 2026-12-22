@@ -32,6 +32,20 @@ namespace A55BEvictor
         readonly System.Collections.Generic.List<int> mine = new System.Collections.Generic.List<int>();
         void OnDestroy() { foreach (var id in mine) lost.Remove(id); mine.Clear(); }
 
+        // where each nozzle pushes from, in its engine part's space, while all is still in place: by the time the game calls the nozzle
+        // detached it is at least 0.5 m and 10 deg off (AeroPart.CheckAttachment), and it is under full thrust
+        Vector3[] pushAt = new Vector3[0]; Quaternion[] pushAlong = new Quaternion[0];
+        void Start()
+        {
+            int n = Mathf.Min(nozzles.Length, engineParts.Length); pushAt = new Vector3[n]; pushAlong = new Quaternion[n];
+            for (int i = 0; i < n; i++)
+            {
+                pushAlong[i] = Quaternion.identity; if (!engineParts[i] || !(PushOf(nozzles[i]) is Transform t) || !t) continue;
+                pushAt[i] = engineParts[i].transform.InverseTransformPoint(t.position); pushAlong[i] = Quaternion.Inverse(engineParts[i].transform.rotation) * t.rotation;
+            }
+        }
+        static Transform PushOf(Component nozzle) => nozzle ? nozzle.GetType().GetField("thrustTransform", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)?.GetValue(nozzle) as Transform : null;
+
         void Update()
         {
             if (Time.time < next) return;
@@ -43,7 +57,7 @@ namespace A55BEvictor
                 if (done[i] || !nozzles[i] || !nozzleParts[i] || !engineParts[i] || !engines[i]) continue;
                 if (!A55BCompat.PartDetached(nozzleParts[i]) || A55BCompat.PartDetached(engineParts[i])) continue;
                 done[i] = true;
-                Lose(nozzles[i], engineParts[i], engines[i]);
+                Lose(i, nozzles[i], engineParts[i], engines[i]);
             }
             int m = Mathf.Min(Mathf.Min(intakeParts.Length, engineParts.Length), Mathf.Min(engines.Length, nozzles.Length));
             if (intakeDone == null || intakeDone.Length != m) intakeDone = new bool[m];
@@ -70,18 +84,24 @@ namespace A55BEvictor
                 }
         }
 
-        void Lose(Component nozzle, Component enginePart, Component engine)
+        void Lose(int i, Component nozzle, Component enginePart, Component engine)
         {
             lost.Add(nozzle.GetInstanceID()); mine.Add(nozzle.GetInstanceID());
             var nt = nozzle.GetType(); const BindingFlags F = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
             nt.GetField("part", F)?.SetValue(nozzle, enginePart);
-            if (nt.GetField("thrustTransform", F)?.GetValue(nozzle) is Transform tt && tt) tt.SetParent(enginePart.transform, true);
+            if (PushOf(nozzle) is Transform tt && tt)
+            {
+                tt.SetParent(enginePart.transform, true);
+                if (i < pushAt.Length) tt.SetPositionAndRotation(enginePart.transform.TransformPoint(pushAt[i]), enginePart.transform.rotation * pushAlong[i]);
+            }
             if (nt.GetField("afterburners", F)?.GetValue(nozzle) is System.Array abs)
                 foreach (var ab in abs)
                 {
                     if (ab == null) continue;
                     ab.GetType().GetField("thrust", F)?.SetValue(ab, 0f);
                     ab.GetType().GetField("fuelConsumption", F)?.SetValue(ab, 0f);
+                    // and it never lights: its amount (sound, heat signature) follows (throttle - start) / (end - start)
+                    ab.GetType().GetField("throttleStart", F)?.SetValue(ab, 2f); ab.GetType().GetField("throttleEnd", F)?.SetValue(ab, 3f);
                 }
             var fs = engine.GetType().GetField("staticThrust", F);
             if (fs != null) fs.SetValue(engine, (float)fs.GetValue(engine) * dryShareKept);

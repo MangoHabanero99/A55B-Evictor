@@ -146,6 +146,7 @@ namespace A55BEvictor
             if (clip) clip.Release(node);
             var rends = node.GetComponentsInChildren<Renderer>(true);
             foreach (var lg in node.GetComponentsInParent<LODGroup>(true)) RemoveFromLods(lg, rends);
+            if (GetComponentInParent<LODGroup>(true) is LODGroup ours && ours) RemoveFromLods(ours, rends);     // the root's: the section is off the root in complex physics
             node.SetParent(FloatingOrigin(), true);
             var box = node.gameObject.AddComponent<BoxCollider>();
             var size = d.bounds.size; var scale = node.lossyScale;
