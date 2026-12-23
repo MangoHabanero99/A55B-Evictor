@@ -44,6 +44,10 @@ namespace A55BEvictor
         // the main legs) moves under the driver as it is at that moment, so it falls with it and the game's Destroy takes it too.
         public Transform[] visibleLeg = new Transform[0];   // null: the fold driver is the visible hinge itself (nose)
 
+        // pilot, 2026-12-22 (the nose gear in game, its collar pushed up the chrome and the links left behind): "the bottom part of it
+        // should be fixed to the gear". The nose's oleo and torque links are not in the clip (its hinge alone retracts), so their rest
+        // pose is kept from the first pose on and put back before every new one; a clip gear's comes from the clip
+        bool[] fromClip, based;
         float[] shown; Vector3[] slideBase; Vector3[] lowerBasePos; Quaternion[] upperBaseRot, lowerBaseRot; bool[] broken;
 
         public float Frame(float fold, float doorOpen) => fold < .999f ? stowFrame * Mathf.Clamp01(fold) : stowFrame + (shutFrame - stowFrame) * (1f - Mathf.Clamp01(doorOpen));
@@ -58,7 +62,8 @@ namespace A55BEvictor
             int n = foldDriver.Length;
             if (shown != null && shown.Length == n) return;
             shown = new float[n]; slideBase = new Vector3[n]; lowerBasePos = new Vector3[n]; upperBaseRot = new Quaternion[n]; lowerBaseRot = new Quaternion[n];
-            broken = new bool[n];
+            broken = new bool[n]; based = new bool[n]; fromClip = new bool[n];
+            for (int g = 0; g < n; g++) fromClip[g] = slide[g] && Array.IndexOf(nodes, slide[g]) >= 0;
             for (int g = 0; g < n; g++) shown[g] = -1f;
         }
 
@@ -75,6 +80,14 @@ namespace A55BEvictor
                 nodes[i].localRotation = Quaternion.Slerp(rot[k + a], rot[k + b], t);
             }
             shown[g] = frame;
+            if (based[g] && !fromClip[g])
+            {
+                if (slide[g]) slide[g].localPosition = slideBase[g];
+                if (linkUpper[g]) linkUpper[g].localRotation = upperBaseRot[g];
+                if (linkLower[g]) { linkLower[g].localPosition = lowerBasePos[g]; linkLower[g].localRotation = lowerBaseRot[g]; }
+                return;
+            }
+            based[g] = true;
             if (slide[g]) slideBase[g] = slide[g].localPosition;
             if (linkUpper[g]) upperBaseRot[g] = linkUpper[g].localRotation;
             if (linkLower[g]) { lowerBasePos[g] = linkLower[g].localPosition; lowerBaseRot[g] = linkLower[g].localRotation; }

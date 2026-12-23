@@ -1,10 +1,13 @@
 // A-55B fin markings (pilot, 2026-12-16, an F-35 fin photo: "do something like this for the tail; the logo on the top part of
 // the tail should be the faction logo instead. Instead of LF, do TK and do 4080 for the number"). The marks are thin sheets over
 // each fin's outer face (a55b_fin_marks.py, A55BBuilderFinMarks.cs):
-//   codes    the TK / 4080 lettering (our own white-on-clear texture): tinted with the ink the builder lists for the livery shown
+//   codes    the TK / 4080 lettering (our own white-on-clear texture): black or white, whichever reads better on the paint under it
 //   emblems  a square on each fin tip, shipped hidden: once the aircraft's faction is known (Unit.NetworkHQ.faction) it shows that
 //            faction's own logo sprite (Faction.factionColorLogo, else factionGrayscaleLogo) from the game; nothing stock ships.
 //            With no faction (the hangar preview may have none) it stays hidden.
+// Skins made by others (pilot, 2026-12-22: "Do both"): the ink is measured on the skin shown, at the builder's sample points under the
+// lettering, once per skin a session (our own skins too: an edited copy of one may keep its texture name); where the picture cannot be
+// read (no graphics) the builder's list is used. A skin maker switches our marks off with a word in the texture's name (Words).
 // Polled twice a second; nothing per frame. Serialized fields: Unity objects, primitives and arrays only. Game types by reflection.
 using System;
 using System.Reflection;
@@ -19,6 +22,10 @@ namespace A55BEvictor
         public string[] liveries = new string[0];   // livery texture names (A55BLivery_<name>), one ink each
         public Color[] inks = new Color[0];
         public Color defaultInk = new Color(.12f, .13f, .14f, 1f);
+        public Vector2[] inkPoints = new Vector2[0];   // the skin's UVs under the lettering (a55b_fin_code_uv.txt)
+        public float inkSplit = .179f;                 // black ink above this mean linear luminance, white below
+        // one line per word: in the skin texture's name (any case) it hides that set of marks
+        const string NoLettering = "nocodes", NoLogos = "nologos";
         public float pollSeconds = .5f;
 
         const BindingFlags Any = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
@@ -26,6 +33,8 @@ namespace A55BEvictor
         A55BLivery livery; Texture inkFor; bool inked, failed; static bool told; float next;
         Component unit; bool unitLooked; PropertyInfo pHQ; FieldInfo fFaction; UnityEngine.Object shownFaction;
         MaterialPropertyBlock block;
+
+        void Awake() { A55BCompat.UnderTheHaze(codes); A55BCompat.UnderTheHaze(emblems); }
 
         void Update()
         {
@@ -41,18 +50,55 @@ namespace A55BEvictor
             var tex = livery ? livery.Shown : null;
             if (inked && tex == inkFor) return;
             var ink = defaultInk;
-            if (tex) for (int i = 0; i < liveries.Length && i < inks.Length; i++) if (liveries[i] == tex.name) { ink = inks[i]; break; }
+            if (tex && !Measured(tex, out ink)) { ink = defaultInk; for (int i = 0; i < liveries.Length && i < inks.Length; i++) if (liveries[i] == tex.name) { ink = inks[i]; break; } }
+            bool lettering = !Says(tex, NoLettering);
             if (block == null) block = new MaterialPropertyBlock();
             foreach (var r in codes)
             {
                 if (!r) continue;
                 r.GetPropertyBlock(block); block.SetColor(BaseColorId, ink); r.SetPropertyBlock(block);
+                if (r.enabled != lettering) r.enabled = lettering;
             }
+            bool off = Says(tex, NoLogos);
+            if (off != logosOff) { logosOff = off; shownFaction = null; if (off) foreach (var r in emblems) if (r) r.enabled = false; }
             inked = true; inkFor = tex;
+        }
+
+        bool logosOff;
+        static bool Says(Texture tex, string word) => tex && tex.name.IndexOf(word, StringComparison.OrdinalIgnoreCase) >= 0;
+
+        // the ink per skin texture, measured once: a small copy of the skin is drawn and read back, since a game texture cannot be read itself
+        const int InkCopy = 512;
+        static readonly System.Collections.Generic.Dictionary<int, bool> DarkInk = new System.Collections.Generic.Dictionary<int, bool>();
+        static bool inkFailed;
+        bool Measured(Texture tex, out Color ink)
+        {
+            ink = defaultInk;
+            if (DarkInk.TryGetValue(tex.GetInstanceID(), out var dark)) { ink = dark ? Color.black : Color.white; return true; }
+            if (inkFailed || inkPoints.Length == 0 || SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) return false;
+            var prev = RenderTexture.active; RenderTexture tmp = null; Texture2D read = null;
+            try
+            {
+                tmp = RenderTexture.GetTemporary(InkCopy, InkCopy, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+                Graphics.Blit(tex, tmp); RenderTexture.active = tmp;
+                read = new Texture2D(InkCopy, InkCopy, TextureFormat.RGBA32, false);
+                read.ReadPixels(new Rect(0, 0, InkCopy, InkCopy), 0, 0, false);
+                var px = read.GetPixels32(); double sum = 0;
+                foreach (var p in inkPoints)
+                {
+                    Color c = px[Mathf.Clamp((int)(p.y * InkCopy), 0, InkCopy - 1) * InkCopy + Mathf.Clamp((int)(p.x * InkCopy), 0, InkCopy - 1)]; c = c.linear;
+                    sum += .2126 * c.r + .7152 * c.g + .0722 * c.b;
+                }
+                dark = sum / inkPoints.Length > inkSplit; DarkInk[tex.GetInstanceID()] = dark; ink = dark ? Color.black : Color.white;
+                return true;
+            }
+            catch (Exception e) { inkFailed = true; Debug.LogWarning("A55BFinMarks: lettering keeps the listed ink: " + e.Message); return false; }
+            finally { RenderTexture.active = prev; if (tmp) RenderTexture.ReleaseTemporary(tmp); if (read) Destroy(read); }
         }
 
         void Emblem()
         {
+            if (logosOff) return;
             if (!unitLooked) { unitLooked = true; var t = Type.GetType("Unit, Assembly-CSharp"); unit = t != null ? GetComponent(t) : null; if (unit) pHQ = t.GetProperty("NetworkHQ", Any); }
             if (!unit || pHQ == null) return;
             var hq = pHQ.GetValue(unit, null) as UnityEngine.Object;

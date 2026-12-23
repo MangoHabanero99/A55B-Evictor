@@ -1,5 +1,57 @@
 # Changelog
 
+## 0.1.3
+
+Requires Nuclear Option 0.35 and Blueprinter 2.2.0 or newer.
+
+New
+- Mission "[A-55B Evictor] Depot Strike": fly solo to destroy a PALA vehicle depot on a heavily defended airbase
+- Config setting for the cockpit displays: the A-55B's own pages, or the plainer default look
+- The TK / 4080 fin lettering turns black or white to suit the paint of any skin; a skin can hide it or the faction logos
+
+Cockpit
+- New layout: map and flight telemetry share one large lower screen, comms panel beside the radar, throttle further back, arm rest for the stick
+- Telemetry also shows munitions weight and aircraft status
+- Darker grey, new wall panels, repainted canopy frame with rivets and grab handles, light wear on metal edges
+- New rudder pedals, seat cushions and stick mount; bigger landing gear lever; light weathering on the throttles
+- Terrain radar page in one color, following your HUD color
+- From outside: stick, throttles, dark screens and seat brace are visible, and the gap behind the cockpit is covered
+
+Visuals
+- New skin texture layout: 13% sharper, all ten liveries, relief and damage redone on it
+- New landing gear: thicker struts, crossing support beam, new wheels with more tyre and less rim, off-white paint
+- Front gear lights have white faces that look lit
+- Perforated metal backs on the airbrakes
+- New engine intake: 24 swept fan blades, spinner, bolted ring and repainted duct
+- Paint gloss is even and streamlined, without the blotches
+
+Performance
+- Much smaller lag spike when the aircraft breaks up with stores on
+- Static cockpit parts are drawn as one object
+- Torn edges inside the airframe are only drawn once the aircraft is damaged
+
+Fixed
+- Screens in their default look and blank telemetry at dawn
+- Terrain radar page not replacing the map while terrain following is on
+- TFR and wing sweep labels flickering on the HUD
+- Screen pages drawn in front of their frames
+- Drag index always showing 0
+- Cockpit brightness changing with the direction you look
+- The capsule always leaves through the top, also in hard turns, rolls and inverted
+- The pilot no longer pops through the canopy frame when ejecting
+- Stock ejection seat left in the cockpit after ejecting on the ground
+- Displays switching to the default look after ejecting
+- The canopy no longer reopens when you park, once it has been closed
+- The airbrakes open and close smoothly, and the front suspension moves with the wheels
+- The intake spinner blurs with the fan
+- Fin markings showing through fog
+- Folded landing airbag poking through the cockpit floor
+- Bright slivers inside the intakes, a jagged marking on the left intake, and backwards lettering on the left main gear
+- Smeared textures on the glare shield, windscreen and other cockpit parts
+
+Note
+- Skins made for 0.1.2 or older do not fit the new texture layout
+
 ## 0.1.2
 
 Requires Nuclear Option 0.35 and Blueprinter 2.2.0 or newer.

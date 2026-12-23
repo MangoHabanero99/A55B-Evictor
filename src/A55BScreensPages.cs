@@ -11,7 +11,7 @@ namespace A55BEvictor
     public sealed partial class A55BScreens
     {
         // where each page lies: the glass's centre, just over it (+x the reader's right, +y up, +z into the dash), and the glass's size (m); the builder
-        public Transform centreAnchor, enginesAnchor, healthAnchor; public Vector2 centreSize, enginesSize, healthSize;
+        public Transform centreAnchor, enginesAnchor, healthAnchor, mapAnchor; public Vector2 centreSize, enginesSize, healthSize, mapSize;
 
         const float PageWordsEvery = .05f, DialGlide = 18f;      // as the SB-3's master page
         // the drawing's fills on the health screen (the drawing itself is unchanged), as the SB-3's: dim green, then amber to red; red from 30 HP
@@ -19,9 +19,24 @@ namespace A55BEvictor
         A55BEnginePanel enginePanel; A55BStoresPanel storesPanel; A55BRadarPanel radarPanel; readonly List<A55BPage> pages = new List<A55BPage>(); int pagesTheme; float nextPageWords;
         readonly Func<string>[] readThrust = new Func<string>[2], readRpm = new Func<string>[2], readState = new Func<string>[2]; System.Reflection.FieldInfo fThrottleInput; object throttleInputs;
 
+        /// <summary>The player's setting (evictor.a55b.cfg, "Cockpit / Display look"): true leaves the big screens in the default look. Taken at once.</summary>
+        public static bool DefaultLook;
+        bool pagesDefault;
+
+        // The pilot has ejected: the game has taken its tac screen away and nothing feeds the screens any more. The pages stay as they were
+        // last drawn, in the cockpit view only, until the aircraft goes (OnDestroy) or a new tac screen is set up (PagesSetup).
+        bool lost;
+        void LostFrame()
+        {
+            bool inCockpit = aircraft && A55BView.CockpitView(aircraft);
+            if (ourCam && ourCam.enabled != inCockpit) ourCam.enabled = inCockpit;
+            foreach (var p in pages) if (p.root) { bool show = inCockpit && !broken; if (p.root.gameObject.activeSelf != show) p.root.gameObject.SetActive(show); }
+        }
+
         void PagesSetup()
         {
             PagesOff();     // set up again after the game made its tac screen anew
+            lost = false; pagesDefault = DefaultLook; if (DefaultLook) return;     // the player's setting: the screens' own look underneath
             try
             {
                 var look = GetComponent<A55BTelemetry>(); if (!look || !centreAnchor || !enginesAnchor || !healthAnchor) throw new Exception("not wired");

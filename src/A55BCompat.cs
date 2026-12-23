@@ -22,6 +22,20 @@ namespace A55BEvictor
 {
     internal static class A55BCompat
     {
+        // 0.35 lays its cloud haze over the scene before the see-through things are drawn, so those stay clear of it (pilot, 2026-12-22: "the
+        // added PALA/BDF decals over the skin arent affected by fog"). What lies on the game's own layer PhysicsLayers.PreCloud is drawn before
+        // the haze (VolumetricCloudFeature.PreCloudObjectsPass). A renderer the game has put on another layer (the loadout preview) keeps it.
+        static int preCloud = -2;
+        internal static void UnderTheHaze(Renderer[] renderers)
+        {
+            if (preCloud == -2)
+            {
+                var v = Type.GetType("PhysicsLayers, Assembly-CSharp")?.GetField("PreCloud", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)?.GetValue(null);
+                preCloud = v is int n && n > 0 && n < 32 ? n : -1;
+            }
+            if (preCloud < 0 || renderers == null) return;
+            foreach (var r in renderers) if (r && r.gameObject.layer == 0) r.gameObject.layer = preCloud;
+        }
         const BindingFlags Any = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
 
         // ---- detached parts ----
@@ -508,6 +522,33 @@ namespace A55BEvictor
             }
             if (missing.Count > 0) throw new Exception("not found: " + string.Join(", ", missing));
             return true;
+        }
+        // ---- the game's shaders on materials only our scripts point at ----
+        // 2026-12-22 (pilot: "When i load in the mission I have the default cockpit and the telemetry doesnt work"). A bundle brings the editor's own copy of
+        // a stock shader (Universal Render Pipeline/Lit of Unity 2022). Blueprinter gives a bundle's materials the game's shader of that name
+        // (ResourcesAssetResolver.NormalizeMaterialShader), but it finds them through the prefab's renderers alone. The sharp pages' two materials and the
+        // running fan's lie on no renderer, only in our components' fields: they kept the old copy, which drew by day and drew nothing in Depot Strike's
+        // dawn (found with a55b-screen-probe: on the glass's material the same pages showed at once). Every Material our own components hold gets
+        // the same treatment here, on the prefab, once Blueprinter has loaded it.
+        /// <summary>True when nothing is left to do.</summary>
+        public static bool UseGameShaders()
+        {
+            var ours = Get<GameObject>(AircraftBy("jsonKey", JsonKey), "unitPrefab"); if (!ours) return false;
+            foreach (var c in ours.GetComponentsInChildren<MonoBehaviour>(true))
+            {
+                if (!c || c.GetType().Assembly != typeof(A55BCompat).Assembly) continue;
+                foreach (var f in c.GetType().GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
+                    if (f.FieldType == typeof(Material)) GameShader(f.GetValue(c) as Material);
+                    else if (f.FieldType == typeof(Material[]) && f.GetValue(c) is Material[] all) foreach (var m in all) GameShader(m);
+            }
+            return true;
+        }
+        static void GameShader(Material m)
+        {
+            if (!m || !m.shader) return;
+            var game = Shader.Find(m.shader.name); if (!game || game == m.shader) return;
+            var keywords = m.shaderKeywords; int queue = m.rawRenderQueue; var glow = m.globalIlluminationFlags; bool instancing = m.enableInstancing, both = m.doubleSidedGI;
+            m.shader = game; m.shaderKeywords = keywords; m.renderQueue = queue; m.globalIlluminationFlags = glow; m.enableInstancing = instancing; m.doubleSidedGI = both;
         }
         // ---- the empty first option ----
         // Every stock hardpoint set's weaponOptions begins with an empty entry, and the game counts on it: a saved mission's loadout is looked

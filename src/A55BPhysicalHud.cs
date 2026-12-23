@@ -63,9 +63,23 @@ namespace A55BEvictor
             // made once at patch time (review fixes, 2026-12-18): the wing's angle and limit, the labels' text and colour, the
             // label's letter bounds
             public Func<float> wingAngle, upperLimit; public Action<string> setLabel, setMax; public Func<Color> labelColour;
-            public Func<float> labelSize; public Action<float> setMaxSize; public Action<Color> setMaxColour; public Func<Bounds> textBoundsOf; public int maxShown = int.MinValue; public float maxSize; public TfrLabel tfr;
+            public Func<float> labelSize; public Action<float> setMaxSize; public Action<Color> setMaxColour; public Func<Bounds> textBoundsOf; public int maxShown = int.MinValue, wingShown = int.MinValue; public float maxSize; public TfrLabel tfr;
         }
         static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+
+        // 2026-12-22 (pilot: "TFR and wing area is flickering a lot during flight"): the game refreshes its wing gauge in PhysicalHUDAppManager.LateUpdate
+        // (execution order 4), after ours (0). Whenever the commanded sweep passed a degree its label stood there for one frame, ours came back in the
+        // next, and the TFR line over it moved with it. Our labels are written after the game's now (A55BHudLate, order 100).
+        A55BHudLate hudLate; bool wingFrameDue;
+        internal void HudAfterGame()
+        {
+            if (sweepLabels.Count > 0) try { SweepLabels(); } catch (Exception e) { sweepLabels.Clear(); Debug.LogWarning("A55BScreens: HUD wing label and sweep limit stopped: " + e.Message); }
+            if (!wingFrameDue) return;
+            wingFrameDue = false;
+            try { PhysicalWingFrame(); } catch (Exception e) { RestorePhysicalHud(); physHudDone = true; Debug.LogWarning("A55BScreens: physical HUD wing art stopped: " + e.Message); }
+        }
+        // the whole degree shown: it changes only once the angle is well past the half, so an angle at rest there does not flip
+        static int Steady(float a, ref int shown) { if (shown == int.MinValue || Mathf.Abs(a - shown) > .6f) shown = Degrees(a); return shown; }
         // Pilot, 2026-12-18: "tweak the position of the swept wing slightly on the HUD indicator to match where the arrow is and to
         // match how max sweep looks on the plane. Right now, I think its sweeping too much vs the actual amount. You're also missing
         // the red area indicator of where the max sweep is". The wing art already turns by the real hinge angle (checked against the
@@ -388,7 +402,7 @@ namespace A55BEvictor
                 float op = FastRead.Float(fPwOpacity, pw.gauge, 1f);
                 if (pw.label)
                 {
-                    var text = WingText(Degrees(a));   // written each frame: the game's Refresh writes the commanded angle first
+                    var text = WingText(Steady(a, ref pw.wingShown));   // written each frame over the commanded angle the game's Refresh writes
                     if (pw.setLabel != null) pw.setLabel(text); else SetProp(pw.label, "text", text);
                     ClearOfArt(pw);
                     TfrFrame(pw.tfr);
@@ -518,5 +532,16 @@ namespace A55BEvictor
             foreach (var (go, _, legacy) in hudHidden) if (go && (!legacy || !physical)) go.SetActive(true);
             hudHidden.Clear();
         }
+    }
+}
+
+namespace A55BEvictor
+{
+    // Added at run time only (never serialized): A55BScreens' HUD labels, written after the game has refreshed its own gauges this frame.
+    [UnityEngine.DefaultExecutionOrder(100)]
+    sealed class A55BHudLate : UnityEngine.MonoBehaviour
+    {
+        [System.NonSerialized] internal A55BScreens screens;
+        void LateUpdate() { if (screens) screens.HudAfterGame(); }
     }
 }

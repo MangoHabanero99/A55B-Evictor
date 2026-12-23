@@ -23,6 +23,12 @@ namespace A55BEvictor
                 new BepInEx.Configuration.AcceptableValueList<int>(25, 50, 75)));
             A55BTfr.ClearanceMetres = height.Value;
             height.SettingChanged += (s, e) => A55BTfr.ClearanceMetres = height.Value;
+            // the big screens' look (A55BScreens.DefaultLook): taken at once, also in flight
+            var look = Config.Bind("Cockpit", "Display look", "A-55B", new BepInEx.Configuration.ConfigDescription(
+                "Look of the engine, radar and stores screens. A-55B: the aircraft's own sharp pages. Default: the plainer look, with the game's own dials and radar.",
+                new BepInEx.Configuration.AcceptableValueList<string>("A-55B", "Default")));
+            A55BScreens.DefaultLook = look.Value == "Default";
+            look.SettingChanged += (s, e) => A55BScreens.DefaultLook = look.Value == "Default";
             // the stock shared with the SFB-81 (A55BSupply): from the next mission on
             var share = Config.Bind("Aircraft stock", "Share with SFB-81", true,
                 "The A-55B and the SFB-81 share one stock of aircraft: an SFB-81 built or returned can be flown as either. Off: each has its own, and in a mission that stocks only SFB-81s there are no A-55Bs in stock. Takes effect when the next mission starts. In multiplayer the host's setting counts.");
@@ -47,6 +53,7 @@ namespace A55BEvictor
             new Job { name = "physical HUD extras", run = A55BCompat.FillPhysicalHudExtras },
             new Job { name = "hit sounds and effects", run = A55BCompat.FillRenamedAssets },
             new Job { name = "empty weapon options", run = A55BCompat.AddEmptyOptions },
+            new Job { name = "shaders of the screens' materials", run = A55BCompat.UseGameShaders },
         };
         float nextCheck;
         void Update()

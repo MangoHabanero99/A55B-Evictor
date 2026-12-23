@@ -70,12 +70,21 @@ namespace A55BEvictor
             catch (Exception e) { failed = true; Debug.LogWarning("A55BLods: detached sections stay in the aircraft's LOD group: " + e.Message); }
         }
 
+        // A bomb, missile or pod brings a LODGroup of its own (the game's), and that one keeps it: taking its renderers into the section's
+        // group registered them twice, 26 ms and hundreds of Unity warnings in the frame a loaded aircraft broke up, against 2 ms
+        // without them (measured 2026-12-22; pilot: "Crashes causes serious lag spike")
+        bool OwnGroup(Renderer r, Component part)
+        {
+            var g = r.GetComponentInParent<LODGroup>(true);
+            return g && g != group && g.transform != part.transform;
+        }
+
         void Collect(int p, Component part)
         {
             var near = new List<Renderer>(16);
             var far = new List<Renderer>(4);
             part.GetComponentsInChildren(true, scratch);
-            foreach (var r in scratch) if (r && r.GetComponentInParent(aeroType) == part) near.Add(r);
+            foreach (var r in scratch) if (r && r.GetComponentInParent(aeroType) == part && !OwnGroup(r, part)) near.Add(r);
             scratch.Clear();
             for (int i = 0; i < lod1.Length && i < lod1Part.Length; i++) if (lod1Part[i] == p && lod1[i]) { far.Add(lod1[i]); near.Remove(lod1[i]); }
             if (near.Count == 0 && far.Count == 0) return;

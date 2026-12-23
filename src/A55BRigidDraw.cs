@@ -53,6 +53,20 @@ namespace A55BEvictor
                 if (physics[i] && r >= 0 && r < i) physics[r] = true;
             }
         }
+        // 2026-12-22 (pilot: "pilot also pops through the canopy frame when ejecting"): the escape capsule leaves through its own joints and
+        // its part never reads detached, so its hold went on drawing shell, canopy and frame back towards the aircraft, up to HoldMaxMetres,
+        // while the pilot figure (on the body: it carries a collider) rose with the real capsule. A launched capsule is gone too.
+        Component[] capsule; FieldInfo fLaunched;
+        void FindCapsules()
+        {
+            capsule = new Component[part.Length];
+            for (int i = 0; i < part.Length; i++)
+            {
+                capsule[i] = part[i] ? part[i].GetComponent("EscapeCapsule") : null;
+                if (capsule[i] && fLaunched == null) fLaunched = FastRead.Up(capsule[i].GetType(), "launched");
+            }
+        }
+        bool Launched(int i) => capsule[i] && fLaunched != null && FastRead.Bool(fLaunched, capsule[i]);
         bool Gone(Component p)
         {
             if (!p) return true;
@@ -68,6 +82,7 @@ namespace A55BEvictor
             {
                 if (stopped == null || stopped.Length != part.Length) { stopped = new bool[part.Length]; drawn = new Matrix4x4[part.Length]; }
                 if (physics == null || physics.Length != part.Length) FindPhysics();
+                if (capsule == null || capsule.Length != part.Length) FindCapsules();
                 bool asked = false, inCockpit = false, followed = aircraft && A55BView.Followed(aircraft);
                 for (int i = 0; i < part.Length; i++)
                 {
@@ -75,7 +90,7 @@ namespace A55BEvictor
                     if (stopped[i] || !hold[i]) continue;
                     var refNode = i < referenceNode.Length && referenceNode[i] ? referenceNode[i] : (i < reference.Length && reference[i] ? reference[i].transform : null);
                     bool refGone = i < reference.Length && reference[i] ? Gone(reference[i]) : !refNode;
-                    if (Gone(part[i]) || refGone) { hold[i].localPosition = Vector3.zero; hold[i].localRotation = Quaternion.identity; stopped[i] = true; continue; }
+                    if (Gone(part[i]) || refGone || Launched(i)) { hold[i].localPosition = Vector3.zero; hold[i].localRotation = Quaternion.identity; stopped[i] = true; continue; }
                     if (i < restInCockpit.Length && restInCockpit[i])
                     {
                         if (!asked) { asked = true; inCockpit = aircraft && A55BView.CockpitView(aircraft); }

@@ -40,7 +40,22 @@ namespace A55BEvictor
             (cockpitPart && A55BCompat.PartDetached(cockpitPart)) || FastRead.Bool(fEjected, aircraft);
 
         void FixedUpdate() => Step();
-        void LateUpdate() => Step();
+        void LateUpdate() { Step(); if (wrecked && !seatsFailed) try { HideStockSeat(); } catch (Exception e) { seatsFailed = true; Debug.LogWarning("A-55B: the stock seat left by the pilot stays in the cockpit: " + e.Message); } }
+
+        // Pilot, 2026-12-23: "why does the stock ejection seat show up after I eject from cockpit on land?" Game 0.35 (IL): landed (below 5 m and 2.5 m/s) the game leaves the
+        // escape capsule alone and spawns its one stock pilot, who bails out; so does he once the capsule is down. He is built with a stock ejection seat, which
+        // PilotDismounted.Setup leaves behind on the cockpit's body (EjectionSeat.BailOut: SetParent), through our own seat. It is switched off in the frame it
+        // arrives. A seat that is fired never hangs there. Looked at only once the crew has left, and searched only when the body's children change.
+        FieldInfo fCockpit, fBody; Transform seatOn; int seatChildren; bool seatsFailed;
+        void HideStockSeat()
+        {
+            fCockpit = fCockpit ?? Up(aircraft.GetType(), "cockpit"); var part = FastRead.Object(fCockpit, aircraft) as Component; if (!part) return;
+            fBody = fBody ?? Up(part.GetType(), "rb"); var body = FastRead.Object(fBody, part) as Component; if (!body) return;
+            var on = body.transform; int n = on.childCount;
+            if (on == seatOn && n == seatChildren) return;
+            seatOn = on; seatChildren = n;
+            for (int i = n - 1; i >= 0; i--) { var c = on.GetChild(i); if (c.gameObject.activeSelf && c.GetComponent("EjectionSeat")) c.gameObject.SetActive(false); }
+        }
 
         // Pilot, 2026-12-11: "plane sometimes shows as 2 deaths on the killscreen". In game 0.34.6 Aircraft.ServerDisableUnit reported
         // the kill on every call, and Pilot.ApplyDamage disabled again, without checking, when pilot 0 died in the escape capsule; so
@@ -53,6 +68,8 @@ namespace A55BEvictor
         // Pilot.accel every physics step, unfiltered (which throws the pilot's figure about), and above 20 g calls TakeGForceDamage
         // (accel squared): the capsule's own rocket kick hurt or killed its crew. So the crew are sealed again once the aircraft is
         // disabled (the ejection), and stay unhurtable from then on, as before the review.
+        // 2026-12-22: only the damage half of that was right. Nothing draws the figure by Pilot.accel (0.35: the G indicators read it); the
+        // figure left the capsule because A55BRigidDraw held the shell back (see Launched there). The seal stays for the rocket kick's damage.
         bool crewSealed; FieldInfo fDisabled, fPilots, fPilotEjected;
         void SealCrew()
         {

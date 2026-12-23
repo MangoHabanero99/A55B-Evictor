@@ -26,7 +26,8 @@ namespace A55BEvictor
         public float pollSeconds = .5f;
         // Performance pass (2026-12-12): enclosed structure (the "<part> internals" meshes inside closed skins) is shipped
         // switched off and drawn only once its section shows damage (stage 1, the first holes), as the SB-3's hidden internals.
-        // One line per renderer, from the builder's HiddenInternals table: the renderer and its index in parts.
+        // One line per renderer, from the builder's HiddenInternals table: the renderer and its index in parts. The torn edges and bulkheads
+        // of the break lines (pilot, 2026-12-22) have a line for each section whose damage shows them, one after the other.
         public Renderer[] hiddenInternals = new Renderer[0];
         public int[] hiddenPart = new int[0];
         // the LOD1 airframe's pieces (A55BLods): every slot takes the intact copy, at every damage stage (a far piece's flat UVs
@@ -109,10 +110,20 @@ namespace A55BEvictor
             }
         }
 
-        void ShowInternals(int p, bool on)
+        // section p's stage changed: a renderer is drawn while any section on its lines shows damage
+        void ShowInternals(int p)
         {
-            for (int i = 0; i < hiddenInternals.Length && i < hiddenPart.Length; i++)
-                if (hiddenPart[i] == p && hiddenInternals[i] && hiddenInternals[i].enabled != on) hiddenInternals[i].enabled = on;
+            int n = Math.Min(hiddenInternals.Length, hiddenPart.Length);
+            for (int i = 0; i < n;)
+            {
+                var r = hiddenInternals[i]; bool mine = false, on = false;
+                for (; i < n && ReferenceEquals(hiddenInternals[i], r); i++)
+                {
+                    int k = hiddenPart[i]; if (k < 0 || k >= stage.Length) continue;
+                    mine |= k == p; on |= stage[k] > 0;
+                }
+                if (mine && r && r.enabled != on) r.enabled = on;
+            }
         }
 
         void Bind(int p)
@@ -124,6 +135,16 @@ namespace A55BEvictor
             var bind = typeof(A55BLivery).GetMethod(nameof(BindTyped), BindingFlags.Instance | BindingFlags.NonPublic)
                 .MakeGenericMethod(ev.EventHandlerType.GetGenericArguments()[0]);
             bind.Invoke(this, new object[] { part, ev, p });
+            // a break shows every hidden part in the same step, not at the next poll: the torn edges are what the break looks like
+            var off = part.GetType().GetEvent("OnDetach", Any);
+            if (off != null && off.EventHandlerType.IsGenericType)
+                typeof(A55BLivery).GetMethod(nameof(BindBreak), BindingFlags.Instance | BindingFlags.NonPublic).MakeGenericMethod(off.EventHandlerType.GetGenericArguments()[0]).Invoke(this, new object[] { part, off });
+        }
+
+        void BindBreak<T>(Component part, EventInfo ev)
+        {
+            Action<T> handler = _ => { if (this) ShowAll(); };
+            ev.GetAddMethod(true).Invoke(part, new object[] { handler });
         }
 
         void BindTyped<T>(Component part, EventInfo ev, int p)
@@ -140,7 +161,7 @@ namespace A55BEvictor
             if (s == stage[p]) return;
             stage[p] = s;
             Assign(p, StageMaterial(s));
-            if (!internalsShown) ShowInternals(p, s > 0);
+            if (!internalsShown) ShowInternals(p);
         }
 
         // Pilot, 2026-12-18: "Cockpit hatch turns purple after a while after ejecting". The escape capsule (and any debris the game
@@ -197,26 +218,33 @@ namespace A55BEvictor
         void ShowAllOnBreak()
         {
             if (internalsShown || hiddenInternals.Length == 0) return;
-            bool open = false;
-            if (escapeCapsule)
-            {
-                if (fLaunched == null) fLaunched = FastRead.Up(escapeCapsule.GetType(), "launched");
-                open = FastRead.Bool(fLaunched, escapeCapsule);
-            }
+            bool open = Launched();
             foreach (var p in parts)
             {
                 if (open) break;
                 if (!p) continue;
                 open = A55BCompat.PartDetached(p);
             }
-            if (!open) return;
+            if (open) ShowAll();
+        }
+        bool Launched()
+        {
+            if (!escapeCapsule) return false;
+            if (fLaunched == null) fLaunched = FastRead.Up(escapeCapsule.GetType(), "launched");
+            return FastRead.Bool(fLaunched, escapeCapsule);
+        }
+        void ShowAll()
+        {
+            if (internalsShown) return;
             internalsShown = true;
             foreach (var r in hiddenInternals) if (r) r.enabled = true;
         }
 
         void Update()
         {
-            if (!intact || Time.unscaledTime < next) return;
+            if (!intact) return;
+            if (!internalsShown && Launched()) ShowAll();   // every frame: the capsule's motors show from the first frame of the launch
+            if (Time.unscaledTime < next) return;
             next = Time.unscaledTime + pollSeconds;
             ShowAllOnBreak();
             Wounds();

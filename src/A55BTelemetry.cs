@@ -25,7 +25,7 @@
 //                                   are missing, the fuel mass's fall over the last FlowWindow seconds (the game burns in ~1 s steps)
 //   TWR (DRY / AB)                  the working engines' Turbofan.staticThrust and GetMaxThrust() (with full reheat) over weight
 //   WING SWEEP                      SwingWingController.GetWingAngle() (leading edge), AUTO / MAN from swingWingMode
-//   DRAG INDEX                      the stores' drag as the game counts it: the sum of UnitPart.weaponDrag x 100
+//   DRAG INDEX                      the stores' drag area as the game adds it to their parts, x 100 (StoresDrag; UnitPart.weaponDrag is a dead field in 0.35 and read 0)
 //   EXCESS PWR (Ps)                 specific excess power, V x dV/dt / g + climb rate, from the body's own velocity (m/s)
 //   STALL MARGIN                    speed over the 1 g stall speed now: V x (1 - sqrt(alpha / (stallAlpha x load factor)))
 //   MAX G LIMIT                     the fly-by-wire's limit (FlyByWire.gLimitPositive; the game uses it both ways), OFF when it is off
@@ -50,7 +50,7 @@ namespace A55BEvictor
         public Material lineMaterial;               // the rules, boxes and the CG bar
         public Material textMaterial;               // the glyph sheet (white on black, 16 x 6 cells from ' ')
         public Component swingWing;                 // SwingWingController
-        public Component controlsFilter;            // ControlsFilter (its fly-by-wire's G limit)
+        public Component controlsFilter;            // ControlsFilter (unused since the G limit's row went, 2026-12-22; kept: serialized)
         public Component[] engines = new Component[0];     // Turbofan
         public float macLeadingEdge, macLength = 1f;       // the mean aerodynamic chord: its leading edge (root z, forward +) and length (m)
         public Vector2 cgBar = new Vector2(10f, 50f);      // % MAC at the CG bar's ends (unused since the C.G. row went, 2026-12-20; kept: serialized)
@@ -60,8 +60,8 @@ namespace A55BEvictor
 
         const BindingFlags Any = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
         const float Units = 1000f;                  // the page is laid out in millimetres and scaled down
-        const float W = 224f, H = 156f;             // the layout's size (mm); stretched to `size`
-        const float RowText = 8.6f, FlowWindow = 10f, MetresPerSecondToKnots = 1.943844f;
+        const float W = 150f, H = 92f;              // the layout's size (mm), the face's own; stretched to `size`
+        const float RowText = 6.4f, FlowWindow = 10f, MetresPerSecondToKnots = 1.943844f;
         // the glyph sheet: its grid, a cell's height over a text's nominal height, and a cell's width over its height
         const int GlyphColumns = 16, GlyphRows = 6, GlyphFirst = 32, GlyphLast = 126, GlyphDegree = 95;
         const float CellPerSize = 1.37f, CellAspect = .376f;
@@ -75,23 +75,25 @@ namespace A55BEvictor
         // the CG icon and remove wing sweep indicator, move TGT range to the right hand side right above laser range"): the C.G. row,
         // its bar and marker and the WING SWEEP row are gone; fuel flow and endurance follow gross mass. Values are written by row
         // label (Value), so the table's order is free.
+        // 2026-12-22 (pilot, of the screen in the middle: "downsize a bit of the text and reduce how tall it is and wide ... rationalize some of
+        // the telemetry info so it all fits on one line"; "just do total mass and fuel mass ... keep the info about remaining fuel. Thrust to
+        // weight ratio, targeting range, laser range. Drop that status line ... see if you can keep the rest"; "Max glimit is a static line,
+        // so let's get rid of that one as well"): five short rows a column. Gone: dry mass, munitions, status and its STAT box, the G limit,
+        // the mission clock (the dash has one) and the time to BINGO behind the time left; amber still marks low fuel and a dead engine.
         static readonly (int col, float y, string label)[] Rows =
         {
-            (0, 40f, "DRY MASS"), (0, 52f, "FUEL MASS"), (0, 64f, "MUNITIONS"), (0, 76f, "GROSS MASS"),
-            (0, 88f, "FUEL FLOW"), (0, 100f, "ENDURANCE"),
-            (1, 40f, "TWR (DRY / AB)"), (1, 53.7f, "DRAG INDEX"), (1, 67.4f, "EXCESS PWR (Ps)"), (1, 81.1f, "STALL MARGIN"),
-            (1, 94.8f, "MAX G LIMIT"), (1, 108.5f, "TGT RANGE"), (1, 122.2f, "LASER RANGE"), (1, 135.9f, "STATUS"),
+            (0, 18.4f, "TOTAL"), (0, 30.4f, "FUEL"), (0, 42.4f, "MUNITIONS"), (0, 54.4f, "TIME LEFT"), (0, 66.4f, "FLOW"), (0, 78.4f, "T/W"),
+            (1, 18.4f, "TGT RANGE"), (1, 30.4f, "LSR RANGE"), (1, 42.4f, "Ps"), (1, 54.4f, "STALL"), (1, 66.4f, "DRAG"), (1, 78.4f, "STATUS"),   // 2026-12-22, after flying it: "add munitions weight on left side, status on right side at bottom"
         };
-        const float Left0 = 8f, Left1 = 106f, Right0 = 118f, Right1 = 216f;
+        const float Left0 = 5f, Left1 = 71f, Right0 = 79f, Right1 = 145f;
 
         Component aircraft; Rigidbody body; Transform page; bool built, failed; float nextText, nextFuel;
-        Line[] values; Line title, statText, clock, selfTest;
-        MeshRenderer statBox; MaterialPropertyBlock block; GameObject live;
+        Line[] values; Line title, sweep, selfTest;
+        MaterialPropertyBlock block; GameObject live; A55BSweepLimit limit;
         Func<float> getMass, getStores, getSweep, getFuel; Func<Vector3> getCom; Func<float>[] engineMax; Func<float>[][] nozzleBurn;
-        FieldInfo fBurnMin, fBurnMax, fSpool, fIgnition, fHasFuel, fMass, fBaseMass; object mission; PropertyInfo pMissionTime;
-        FieldInfo fFuelLevel, fFuelCapacity, fMode, fFbw, fGLimit, fFbwOn, fStatic, fOperable, fParts, fWeaponDrag;
+        FieldInfo fBurnMin, fBurnMax, fSpool, fIgnition, fHasFuel, fMass;
+        FieldInfo fFuelLevel, fFuelCapacity, fMode, fStatic, fOperable, fParts;
         FieldInfo fEots, fVisual, fLaserRange; Func<object> getLaser;
-        A55BSweepLimit limit;
         // sampled each physics step: the load factor and specific excess power, smoothed
         Vector3 lastVelocity; bool haveVelocity; float loadFactor = 1f, excessPower;
         readonly Queue<(float t, float kg)> fuelLog = new Queue<(float, float)>();
@@ -129,6 +131,50 @@ namespace A55BEvictor
             if (Time.time >= nextText) { nextText = Time.time + textEvery; Refresh(); }
         }
 
+        // The stores' drag area (m2). 0.35 (IL): Hardpoint.SpawnMount adds the rack's WeaponMount.emptyDrag to the part it hangs on, and each missile, bomb, booster or
+        // cargo on it (drag - emptyDrag) / ammo, taken off again when it goes (WeaponMount.GetDragPerRound); a gun adds nothing. The same sum is made here: the
+        // part's own dragArea also moves with the wing sweep. Internal stores have no drag. Looked at once a second (pilot, 2026-12-23: "why is drag index zero?")
+        static readonly string[] DragRounds = { "MountedMissile", "MountedJATO", "MountedUnit" };
+        readonly List<object> dragPoints = new List<object>(); readonly List<Component> dragParts = new List<Component>(); readonly List<MonoBehaviour> dragScratch = new List<MonoBehaviour>();
+        FieldInfo fHpMount, fHpSpawned, fRoundAmmo, fDragFull, fDragEmpty, fDragAmmo; float storesDrag, nextDrag; bool dragLooked;
+        float StoresDrag()
+        {
+            if (Time.time < nextDrag) return storesDrag;
+            nextDrag = Time.time + 1f;
+            if (!dragLooked)
+            {
+                dragLooked = true; var wm = FastRead.Up(aircraft.GetType(), "weaponManager")?.GetValue(aircraft);
+                if (wm != null && FastRead.Up(wm.GetType(), "hardpointSets")?.GetValue(wm) is IEnumerable sets)
+                    foreach (var set in sets)
+                        if (set != null && FastRead.Up(set.GetType(), "hardpoints")?.GetValue(set) is IEnumerable list)
+                            foreach (var hp in list)
+                            {
+                                if (hp == null) continue;
+                                fHpMount ??= FastRead.Up(hp.GetType(), "mount"); fHpSpawned ??= FastRead.Up(hp.GetType(), "spawnedPrefab");
+                                dragPoints.Add(hp); dragParts.Add(FastRead.Up(hp.GetType(), "part")?.GetValue(hp) as Component);
+                            }
+            }
+            float sum = 0f;
+            for (int i = 0; i < dragPoints.Count; i++)
+            {
+                if (!dragParts[i] || A55BCompat.PartDetached(dragParts[i])) continue;
+                var store = FastRead.Object(fHpSpawned, dragPoints[i]) as GameObject; if (!store || fHpMount == null) continue;
+                var mount = A55BCompat.MountOf(fHpMount.GetValue(dragPoints[i])); if (!mount) continue;
+                if (fDragFull == null) { fDragFull = FastRead.Up(mount.GetType(), "drag"); fDragEmpty = FastRead.Up(mount.GetType(), "emptyDrag"); fDragAmmo = FastRead.Up(mount.GetType(), "ammo"); }
+                float empty = FastRead.Float(fDragEmpty, mount), full = FastRead.Float(fDragFull, mount); int rounds = FastRead.Int(fDragAmmo, mount, 0);
+                sum += empty; if (rounds <= 0 || full == empty) continue;
+                store.GetComponentsInChildren(true, dragScratch); int left = 0;
+                foreach (var c in dragScratch)
+                {
+                    if (!c || Array.IndexOf(DragRounds, c.GetType().Name) < 0) continue;
+                    fRoundAmmo ??= FastRead.Up(c.GetType(), "ammo"); if (FastRead.Int(fRoundAmmo, c, 0) > 0) left++;
+                }
+                sum += (full - empty) / rounds * left;
+            }
+            dragScratch.Clear();
+            return storesDrag = sum;
+        }
+
         float Fuel() => getFuel != null ? getFuel() : FastRead.Float(fFuelLevel, aircraft) * FastRead.Float(fFuelCapacity, aircraft);
 
         // kg/s the working engines burn now, as Turbofan.FixedUpdate computes it; -1 when the members were not found
@@ -148,7 +194,7 @@ namespace A55BEvictor
             }
             return kg;
         }
-        static string Km(float m) => (m / 1000f).ToString("0.#", CultureInfo.InvariantCulture) + " km";
+        static string Km(float m) => (m / 1000f).ToString("0.#", CultureInfo.InvariantCulture);
         static string Kg(float kg) => Mathf.RoundToInt(kg).ToString("N0", CultureInfo.InvariantCulture) + " kg";
         static string Clock(float s) { int t = Mathf.Max(0, Mathf.FloorToInt(s)); return t >= 3600 ? $"{t / 3600}:{t / 60 % 60:00}:{t % 60:00}" : $"{t / 60:00}:{t % 60:00}"; }
 
@@ -156,22 +202,20 @@ namespace A55BEvictor
         {
             float gross = getMass != null ? getMass() : 0f, fuel = Fuel(), stores = getStores != null ? getStores() : 0f;
             // sections that have broken off stay in the game's sum (Unit.partLookup): their weight and stores' drag come off here
-            float dryMass = gross - fuel - stores, drag = 0f;
+            float drag = StoresDrag();
             if (FastRead.Object(fParts, aircraft) is IList parts)
                 for (int i = 0; i < parts.Count; i++)
                 {
                     var p = parts[i] as Component; if (!p) continue;
-                    if (fWeaponDrag == null) { fWeaponDrag = FastRead.Up(p.GetType(), "weaponDrag"); fMass = FastRead.Up(p.GetType(), "mass"); fBaseMass = FastRead.Up(p.GetType(), "baseMass"); }
-                    if (!A55BCompat.PartDetached(p)) { drag += FastRead.Float(fWeaponDrag, p); continue; }
-                    gross -= FastRead.Float(fMass, p); dryMass -= FastRead.Float(fBaseMass, p);
+                    if (fMass == null) fMass = FastRead.Up(p.GetType(), "mass");
+                    if (!A55BCompat.PartDetached(p)) continue;
+                    gross -= FastRead.Float(fMass, p);
                 }
             gross = Mathf.Max(0f, gross);
-            Value("DRY MASS", Kg(Mathf.Max(0f, dryMass)), Bright);
             float capacity = FastRead.Float(fFuelCapacity, aircraft), bingo = capacity * bingoShare;
             bool low = fuel <= bingo;
-            Value("FUEL MASS", Kg(fuel), low ? Amber : Bright);
-            Value("MUNITIONS", Kg(stores), Bright);
-            Value("GROSS MASS", Kg(gross), Bright);
+            Value("FUEL", Kg(fuel), low ? Amber : Bright);
+            Value("TOTAL", Kg(gross), Bright); Value("MUNITIONS", Kg(stores), Bright);
             // fuel flow: the engines' burn now, else the fuel mass's fall over the log's span
             float flow = EngineBurn();
             if (flow < 0f && fuelLog.Count > 1)
@@ -179,14 +223,13 @@ namespace A55BEvictor
                 var first = fuelLog.Peek(); float span = Time.time - first.t;
                 if (span >= 2.5f) flow = Mathf.Max(0f, (first.kg - fuel) / span);
             }
-            Value("FUEL FLOW", flow < 0f ? "--" : Mathf.RoundToInt(flow * 60f).ToString("N0", CultureInfo.InvariantCulture) + " kg/min", Bright);
-            Value("ENDURANCE", flow < .02f ? "--:--" : Clock(fuel / flow) + (low ? " (BINGO)" : $" (BINGO +{Clock((fuel - bingo) / flow)})"), low ? Amber : Bright);
+            Value("FLOW", flow < 0f ? "--" : Mathf.RoundToInt(flow * 60f).ToString("N0", CultureInfo.InvariantCulture) + " kg/min", Bright);
+            Value("TIME LEFT", flow < .02f ? "--:--" : Clock(fuel / flow), low ? Amber : Bright);
             // targeting range: the visual detector's search radius (Aircraft.EOTS.visualRange: 12 km, 20 km while a Pave Spike hangs
             // on the aircraft, A55BLaserPod); a target is seen only within its own visibility x magnification inside it
             var eots = FastRead.Object(fEots, aircraft) as Component;
             if (eots && fVisual == null) fVisual = FastRead.Up(eots.GetType(), "visualRange");
             float spot = eots && fVisual != null ? FastRead.Float(fVisual, eots) : 0f;
-            Value("TGT RANGE", spot > 0f ? Km(spot) + (spot >= A55BLaserPod.SpotRangeMetres - 1f ? " POD" : "") : "FAIL", spot > 0f ? Bright : Amber);
             // thrust to weight: the working engines
             float dry = 0f, wet = 0f; int dead = 0;
             for (int i = 0; i < engines.Length; i++)
@@ -196,14 +239,16 @@ namespace A55BEvictor
                 dry += FastRead.Float(fStatic, engines[i]); wet += engineMax != null && engineMax[i] != null ? engineMax[i]() : FastRead.Float(fStatic, engines[i]);
             }
             float weight = Mathf.Max(1f, gross * 9.81f);
-            Value("TWR (DRY / AB)", $"{(dry / weight).ToString("0.00", CultureInfo.InvariantCulture)} / {(wet / weight).ToString("0.00", CultureInfo.InvariantCulture)}", dead > 0 ? Amber : Bright);
-            bool limited = limit && limit.Limited;   // wing stores hold the sweep short (A55BSweepLimit): STATUS
+            Value("T/W", $"{(dry / weight).ToString("0.00", CultureInfo.InvariantCulture)} / {(wet / weight).ToString("0.00", CultureInfo.InvariantCulture)}", dead > 0 ? Amber : Bright);
+            Write(sweep, limit && limit.Limited ? $"MAX SWEEP {Mathf.FloorToInt(limit.AllowedDisplayAngle)}\u00b0" : "", Amber);
+            bool held = limit && limit.Limited;     // status: the worst of what this page watches
+            Value("STATUS", dead > 0 ? "ENGINE OUT" : low ? "BINGO FUEL" : held ? "SWEEP LIMIT" : "NORMAL", dead > 0 ? Red : low || held ? Amber : Bright);
             // stores drag
-            Value("DRAG INDEX", "DI " + Mathf.RoundToInt(drag * 100f), Bright);
+            Value("DRAG", "DI " + Mathf.RoundToInt(drag * 100f), Bright);
             // energy and stall
             float speed = body ? body.velocity.magnitude : 0f;
             bool flying = speed > 40f;
-            Value("EXCESS PWR (Ps)", flying ? excessPower.ToString("+0.0;-0.0", CultureInfo.InvariantCulture) + " m/s" : "--", excessPower < -1f && flying ? Amber : Bright);
+            Value("Ps", flying ? excessPower.ToString("+0.0;-0.0", CultureInfo.InvariantCulture) + " m/s" : "--", excessPower < -1f && flying ? Amber : Bright);
             string margin = "--"; var marginColour = Bright;
             if (flying && body)
             {
@@ -212,49 +257,14 @@ namespace A55BEvictor
                 float kts = speed * (1f - Mathf.Sqrt(alpha / (stallAlpha * n))) * MetresPerSecondToKnots;
                 margin = Mathf.RoundToInt(kts).ToString("+0;-0", CultureInfo.InvariantCulture) + " kts"; if (kts < 20f) marginColour = kts < 0f ? Red : Amber;
             }
-            Value("STALL MARGIN", margin, marginColour);
-            // G limit
-            var fbw = controlsFilter ? FastRead.Object(fFbw, controlsFilter) : null;
-            bool fbwOn = fbw != null && FastRead.Bool(fFbwOn, fbw, true);
-            float g = fbw != null ? FastRead.Float(fGLimit, fbw) : 0f;
-            string gs = g.ToString("0.0", CultureInfo.InvariantCulture);
-            Value("MAX G LIMIT", fbwOn && g > 0f ? $"+{gs} / -{gs}" : "FBW OFF", fbwOn ? Bright : Amber);
+            Value("STALL", margin, marginColour);
             // laser range: LaserDesignator.range (15 km, 20 km with a Pave Spike); FAIL once the designator is gone (nose lost)
             var laser = getLaser != null ? getLaser() as Component : null;
             if (laser && fLaserRange == null) fLaserRange = FastRead.Up(laser.GetType(), "range");
             float lase = laser && fLaserRange != null ? FastRead.Float(fLaserRange, laser) : 0f;
-            Value("LASER RANGE", lase > 0f ? Km(lase) + (lase >= A55BLaserPod.LaserRangeMetres - 1f ? " POD" : "") : "FAIL", lase > 0f ? Bright : Amber);
-            // status
-            string status = dead > 0 ? "ENGINE OUT" : low ? "BINGO FUEL" : limited ? "SWEEP LIMITED" : "COMPUTE OK";
-            var statusColour = dead > 0 ? Red : low || limited ? Amber : Bright;
-            Value("STATUS", status, statusColour);
-            Write(statText, dead > 0 ? "WARN" : low || limited ? "CAUT" : "NORM", statusColour);
-            if (statBox)
-            {
-                statBox.GetPropertyBlock(block);
-                var sc = A55BTheme.Tint(statusColour); block.SetColor("_BaseColor", sc); block.SetColor("_EmissionColor", (sc.linear * 1.1f).gamma);
-                statBox.SetPropertyBlock(block);
-            }
-            Write(clock, Clock3(MissionTime()), Label);
+            Value("TGT RANGE", spot > 0f ? Km(spot) + (spot >= A55BLaserPod.SpotRangeMetres - 1f ? " km POD" : " km") : "FAIL", spot > 0f ? Bright : Amber);
+            Value("LSR RANGE", lase > 0f ? Km(lase) + (lase >= A55BLaserPod.LaserRangeMetres - 1f ? " km POD" : " km") : "FAIL", lase > 0f ? Bright : Amber);
         }
-        // the game's mission clock (a late joiner's own level time starts at 0)
-        float MissionTime()
-        {
-            try
-            {
-                if (pMissionTime == null || !(mission is UnityEngine.Object o) || !o)
-                {
-                    var type = aircraft.GetType().Assembly.GetType("MissionManager", false); mission = null;
-                    for (var t = type; t != null && mission == null; t = t.BaseType) mission = t.GetField("i", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)?.GetValue(null);
-                    pMissionTime = type?.GetProperty("MissionTime", Any);
-                }
-                if (mission is UnityEngine.Object m && m && pMissionTime != null && pMissionTime.GetValue(mission, null) is float s) return s;
-            }
-            catch (Exception) { }
-            return Time.timeSinceLevelLoad;
-        }
-        static string Clock3(float s) { int t = Mathf.Max(0, Mathf.FloorToInt(s)); return $"{t / 3600:00}:{t / 60 % 60:00}:{t % 60:00}"; }
-
         void Value(string label, string text, Color colour) { for (int i = 0; i < Rows.Length; i++) if (Rows[i].label == label) { Write(values[i], text, colour); return; } }
 
         // one text: a mesh of `capacity` letter quads, laid out again only when its words change
@@ -303,28 +313,26 @@ namespace A55BEvictor
             block = new MaterialPropertyBlock();
             Quads(page, "backing", new List<Vector4> { new Vector4(0, 0, W, H) }, 0f, Color.black);   // pilot, 2026-12-21: "get rid of the subtle green background"
             float S(float h) => h;   // a text's nominal height (mm); it shrinks to its box if its words are too long
-            title = Text(page, "title", Left0, 5.5f, 124, 12.5f, 513, Bright, "FLIGHT TELEMETRY / MASS", S(11f));
-            selfTest = Text(page, "self test", Left0, 70, W - 2 * Left0, 11, 514, Bright, "", S(11f)); selfTest.r.gameObject.SetActive(false);
+            title = Text(page, "title", Left0, 4f, 66, 8f, 513, Bright, "FLIGHT TELEMETRY", S(7.6f));
+            selfTest = Text(page, "self test", Left0, 41, W - 2 * Left0, 8, 514, Bright, "", S(7f)); selfTest.r.gameObject.SetActive(false);
             var lv = new GameObject("live"); lv.layer = pg.layer; live = lv; lv.transform.SetParent(page, false);
             var root = lv.transform;
-            Text(root, "stat label", 136, 8, 24, 8.6f, 516, Label, "STAT:", S(8.6f));
-            statText = Text(root, "stat", 163, 8, 22, 8.6f, 514, Bright, "NORM", S(7.6f));
-            clock = Text(root, "clock", 188, 8, 28, 8.6f, 516, Label, "00:00:00", S(8.6f));
-            Text(root, "left head", Left0, 26.5f, Left1 - Left0, 9.4f, 513, Head, "MASS & FUEL", S(9.4f));
-            Text(root, "right head", Right0, 26.5f, Right1 - Right0, 9.4f, 513, Head, "PERFORMANCE & CONFIG", S(9.4f));
+            // pilot, 2026-12-22: "something on the screen there saying max wing sweep limited due to munitions": in the header, only while
+            // the wing stores hold the sweep short (A55BSweepLimit), with the leading-edge angle they allow
+            foreach (var sl in GetComponents<A55BSweepLimit>()) if (sl) { limit = sl; break; }
+            sweep = Text(root, "sweep limit", Right0, 4.4f, Right1 - Right0, 8f, 516, Amber, "", S(RowText));
             values = new Line[Rows.Length];
             for (int i = 0; i < Rows.Length; i++)
             {
-                float x0 = Rows[i].col == 0 ? Left0 : Right0, x1 = Rows[i].col == 0 ? Left1 : Right1, split = x0 + (x1 - x0) * (Rows[i].label == "ENDURANCE" || Rows[i].label == "STATUS" ? .36f : .56f);
+                float x0 = Rows[i].col == 0 ? Left0 : Right0, x1 = Rows[i].col == 0 ? Left1 : Right1, split = x0 + (Rows[i].label.Length + 1) * RowText * CellPerSize * CellAspect;
                 Text(root, Rows[i].label, x0, Rows[i].y, split - x0 - 1, RowText, 513, Label, Rows[i].label, S(RowText));
                 values[i] = Text(root, Rows[i].label + " value", split, Rows[i].y, x1 - split, RowText, 516, Bright, "--", S(RowText));
             }
             // rules, the divider, the CG bar's outline and quarter marks: one mesh
             var q = new List<Vector4>();   // x0, y0, x1, y1 (mm from the top-left)
-            q.Add(new Vector4(Left0, 21.6f, Right1, 22.1f));
-            q.Add(new Vector4(111.75f, 27, 112.25f, 148));
+            q.Add(new Vector4(Left0, 14f, Right1, 14.4f));
+            q.Add(new Vector4(74.8f, 18, 75.2f, 87));
             rules = Quads(root, "rules", q, -.7f, A55BTheme.Tint(Rule));
-            statBox = Quads(root, "stat box", new List<Vector4> { new Vector4(162, 7.4f, 186, 7.9f), new Vector4(162, 16.7f, 186, 17.2f), new Vector4(162, 7.4f, 162.5f, 17.2f), new Vector4(185.5f, 7.4f, 186, 17.2f) }, -.7f);   // an outline: the word inside takes the colour
             // the game's own low-fuel share (AircraftParameters.lowFuelThreshold), if it is one
             try
             {
@@ -345,11 +353,6 @@ namespace A55BEvictor
             getLaser = MakeCall<Func<object>>(aircraft, "GetLaserDesignator"); fEots = FastRead.Up(at, "EOTS");
             fFuelLevel = FastRead.Up(at, "fuelLevel"); fFuelCapacity = FastRead.Up(at, "fuelCapacity"); fParts = FastRead.Up(at, "partLookup"); fIgnition = FastRead.Up(at, "Ignition");
             if (swingWing) { getSweep = MakeCall<Func<float>>(swingWing, "GetWingAngle"); fMode = FastRead.Up(swingWing.GetType(), "swingWingMode"); }
-            if (controlsFilter)
-            {
-                fFbw = FastRead.Up(controlsFilter.GetType(), "flyByWire");
-                if (fFbw != null) { fGLimit = FastRead.Up(fFbw.FieldType, "gLimitPositive"); fFbwOn = FastRead.Up(fFbw.FieldType, "Enabled"); }
-            }
             engineMax = new Func<float>[engines.Length];
             for (int i = 0; i < engines.Length; i++)
             {
@@ -369,7 +372,6 @@ namespace A55BEvictor
                     for (int k = 0; k < nz.Length; k++) nozzleBurn[i][k] = MakeCall<Func<float>>(nz.GetValue(k), "GetFuelConsumption");
                 }
             }
-            foreach (var sl in GetComponents<A55BSweepLimit>()) if (sl) { limit = sl; break; }
             built = true;
         }
 

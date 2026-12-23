@@ -230,10 +230,10 @@ namespace A55BEvictor
             }
             var clip = AudioClip.Create("A55B RWR lock", period, 1, rate, false); clip.SetData(data, 0); return clip;
         }
-        void OnDisable() { A55BCockpitShadows.Release(this); }
+        void OnDisable() { A55BCockpitShadows.Release(this); A55BCockpitShade.Release(this); }
         void OnDestroy()
         {
-            A55BCockpitShadows.Release(this);
+            A55BCockpitShade.Release(this); A55BCockpitShadows.Release(this);
             if (rwrHandler != null && aircraft) rwrField.SetValue(aircraft, Delegate.Remove(rwrField.GetValue(aircraft) as Delegate, rwrHandler));
             if (rwrClip) Destroy(rwrClip);   // made at runtime: not freed with the aircraft
         }
@@ -438,7 +438,7 @@ namespace A55BEvictor
         // once on entering it. Leaving it switches the lit lamps, the readouts and the floods off (the floods ship off). The G and
         // VSI filters run only while the camera follows this aircraft (its own pilot in any view, or a spectator).
         public Light[] cabinFloods = new Light[0];
-        bool viewed;
+        bool viewed, steadied;
         // Pilot, 2026-12-19: "Cockpit light flickers on and off depending on brightness". The floods shipped as RenderMode Auto: URP
         // gives each renderer only so many additional lights, ranked by importance and then by how bright each light is at the
         // renderer, so the dim floods (0.3) dropped out whenever a brighter light (landing light, nav lights, another aircraft's or a
@@ -522,7 +522,8 @@ namespace A55BEvictor
                 UpdateFloodDayNight();
             }
             KeepCockpitNearClip(inCockpit);
-            A55BCockpitShadows.Keep(this, inCockpit);
+            A55BCockpitShadows.Keep(this, inCockpit); A55BCockpitShade.Keep(this, inCockpit);
+            if (inCockpit) { steadied = true; A55BSteadyExposure.Keep(true); } else if (steadied) { steadied = false; A55BSteadyExposure.Keep(false); }
         }
 
         // Pilot, first v.132 flight: "my view glitches out of the cockpit way too easily from every angle". The game's cockpit camera

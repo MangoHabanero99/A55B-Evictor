@@ -151,7 +151,7 @@ namespace A55BEvictor
 
         void LateUpdate()
         {
-            if (sweepLabels.Count > 0) try { SweepLabels(); } catch (Exception e) { sweepLabels.Clear(); Debug.LogWarning("A55BScreens: HUD wing label and sweep limit stopped: " + e.Message); }
+            if (!hudLate) { hudLate = gameObject.AddComponent<A55BHudLate>(); hudLate.screens = this; }
             if (bootGate) try { BootGate(); } catch (Exception e) { bootGate = null; Debug.LogWarning("A55BScreens: boot gate stopped: " + e.Message); }
             if (throttleListener != null) try { ThrottleKick(); } catch (Exception e) { StopListeningForThrottle(); Debug.LogWarning("A55BScreens: throttle start stopped: " + e.Message); }
             if (terminals != null) try { BootTerminals(); } catch (Exception e) { terminals = null; Debug.LogWarning("A55BScreens: boot terminals stopped: " + e.Message); }
@@ -159,7 +159,7 @@ namespace A55BEvictor
             // Performance pass (2026-12-12): an aircraft that is not the local pilot's never gets the tac screen, so after the first
             // seconds it is looked at every 2 s (was every 0.5 s, re-blanking each time), and blanked once
             // a failed setup takes its camera and texture down and gives the stock tac screen back what it had moved (UndoSetup)
-            if (!ready) { if (Time.time >= nextTry) { nextTry = Time.time + (Time.timeSinceLevelLoad - firstTry > 10f ? 2f : .5f); if (firstTry < 0f) firstTry = Time.timeSinceLevelLoad; if (!blanked) Blank(); try { Setup(); } catch (Exception e) { failed = true; UndoSetup(); Debug.LogWarning("A55BScreens: setup failed, screens stay dark: " + e.Message); } } return; }
+            if (!ready) { if (Time.time >= nextTry) { nextTry = Time.time + (Time.timeSinceLevelLoad - firstTry > 10f ? 2f : .5f); if (firstTry < 0f) firstTry = Time.timeSinceLevelLoad; if (!blanked) Blank(); try { Setup(); } catch (Exception e) { failed = true; UndoSetup(); Debug.LogWarning("A55BScreens: setup failed, screens stay dark: " + e.Message); } } if (lost && !ready) LostFrame(); return; }
             ThemeFrame();
             // our screen camera draws only while the pilot looks from the cockpit (the screens are cockpit renderers, off outside it)
             bool inCockpit = aircraft && A55BView.CockpitView(aircraft);
@@ -167,7 +167,9 @@ namespace A55BEvictor
             if (aircraft && !hiderFailed)
                 try { (ownHider ??= new A55BOwnAirframeHider(aircraft)).Update(); }
                 catch (Exception e) { hiderFailed = true; ownHider?.Dispose(); Debug.LogWarning("A55BScreens: own airframe stays in the targeting camera: " + e.Message); }
-            if (!tacCam || !ourRT) { PagesOff(); ready = false; return; }     // the game takes its tac screen away with the aircraft: the pages would stay lit
+            // the game takes its tac screen away once the pilot has ejected (and with the aircraft): the screens keep their last picture
+            // (pilot, 2026-12-22: "When I eject, the cockpit switches back to the default look": the pages went and the old look under them showed)
+            if (!tacCam || !ourRT) { if (!ourRT) PagesOff(); ready = false; lost = true; LostFrame(); return; }
             if (ourRT.width != ScreensTextureSize()) ResizeScreensTexture();
             // pilot, 2026-12-18: "All screen except the flare/weapon screen at the top should be affected if the nose breaks off or is
             // severly damaged like in stock": once the nose has failed the four big screens keep the blue screen (Break) and the strip
@@ -190,7 +192,7 @@ namespace A55BEvictor
             if (!sweepDone && sweepPending && scanning && Time.time >= nextSweep) { nextSweep = Time.time + 1f; try { SweepIcon(); } catch (Exception e) { sweepDone = true; Debug.LogWarning("A55BScreens: wing-sweep icon not replaced: " + e.Message); } }
             if (!hornDone && hornPending && scanning && Time.time >= nextHorn) { nextHorn = Time.time + 1f; try { StallHorn(); } catch (Exception e) { hornDone = true; Debug.LogWarning("A55BScreens: stall warning keeps the game's angle: " + e.Message); } }
             if (!physHudDone && Time.time >= nextPhysHud) { nextPhysHud = Time.time + .5f; try { PhysicalHud(); } catch (Exception e) { physHudDone = true; Debug.LogWarning("A55BScreens: physical HUD keeps the game's apps: " + e.Message); } }
-            if (physWings.Count > 0) try { PhysicalWingFrame(); } catch (Exception e) { RestorePhysicalHud(); physHudDone = true; Debug.LogWarning("A55BScreens: physical HUD wing art stopped: " + e.Message); }
+            wingFrameDue = physWings.Count > 0;
             if (!physHornDone && physHornPending && scanning && Time.time >= nextPhysHorn) { nextPhysHorn = Time.time + 1f; try { PhysicalStallHorn(); } catch (Exception e) { physHornDone = true; Debug.LogWarning("A55BScreens: physical HUD stall warning keeps the game's angle: " + e.Message); } }
             bool tgt = !broken && camWindow && camWindow.activeInHierarchy, land = !broken && landWindow && landWindow.activeInHierarchy;
             if ((tgt || land) && !camTexFailed) try { CameraTexture(); } catch (Exception e) { camTexFailed = true; Debug.LogWarning("A55BScreens: target camera keeps the game's texture: " + e.Message); }
@@ -201,6 +203,7 @@ namespace A55BEvictor
             // camera draws, in the cockpit view; outside it they wait, and are brought up to date at once on entering it
             if (inCockpit && !readoutsViewed) { nextMap = nextStrip = nextText = nextHeatText = 0f; }
             readoutsViewed = inCockpit;
+            if (pagesDefault != DefaultLook) PagesSetup();     // the player changed the setting
             PagesFrame(inCockpit, tgt || land);
             if (!inCockpit) return;
             if (Time.time >= nextStrip) { nextStrip = Time.time + StripEvery; StripReadout(); }
@@ -1144,7 +1147,7 @@ namespace A55BEvictor
         {
             public Component label, gauge, arcImg, maxLabel, limitSrc; public object wing; public RectTransform wingImg, arc, maxRect, body; public A55BSweepLimit limit;
             // made once at patch time (review fixes, 2026-12-18): the wing's angle and limit, the labels' text and colour, the sector's fill
-            public Func<float> wingAngle, upperLimit; public Action<string> setLabel, setMax; public Func<Color> labelColour; public Action<Color> setMaxColour, setArcColour;
+            public Func<float> wingAngle, upperLimit; public Action<string> setLabel, setMax; public Func<Color> labelColour; public Action<Color> setMaxColour, setArcColour; public int shown = int.MinValue;
             public Action<float> setArcFill; public int maxShown = int.MinValue; public TfrLabel tfr;
         }
         readonly List<SweepGauge> sweepLabels = new List<SweepGauge>();
@@ -1170,7 +1173,7 @@ namespace A55BEvictor
                 float a = sg.wingAngle();
                 bool limited = sg.limit && sg.limit.Limited && sg.upperLimit != null;
                 float m = limited ? sg.upperLimit() : 0f;
-                var text = WingText(Degrees(a));   // written each frame: the game's Refresh writes the commanded angle first
+                var text = WingText(Steady(a, ref sg.shown));   // written each frame over the commanded angle the game's Refresh writes
                 if (sg.setLabel != null) sg.setLabel(text); else SetProp(l, "text", text);
                 TfrFrame(sg.tfr);
                 if (fGaugeOpacity == null && sg.gauge) fGaugeOpacity = sg.gauge.GetType().GetField("opacity", Any);
@@ -1306,7 +1309,15 @@ namespace A55BEvictor
             bool gone = false;
             for (int i = patchedTargets.Count - 1; i >= 0; i--) if (!patchedTargets[i]) { patchedTargets.RemoveAt(i); gone = true; }
             if (gone) ArmHudScans();
+            // the boot handler goes on listening for the game's pause after its boot, and its sound source can be gone by then: each pause and resume
+            // threw, and whatever the game had to tell after it was not told (2026-12-22, Player.log). It gets a silent one.
+            if (bootHandler && !BootingNow())
+            {
+                fBootSound = fBootSound ?? bootHandler.GetType().GetField("bootSequenceAudioSource", Any);
+                if (fBootSound != null && !(fBootSound.GetValue(bootHandler) is AudioSource had && had)) { var silent = bootHandler.gameObject.AddComponent<AudioSource>(); silent.playOnAwake = false; fBootSound.SetValue(bootHandler, silent); }
+            }
         }
+        FieldInfo fBootSound;
         bool PatchGauge(Component gauge)
         {
             // the gauge's "wingIcon" field is the turning wingPivot (stock prefab); the wing image is its child "wingIcon"

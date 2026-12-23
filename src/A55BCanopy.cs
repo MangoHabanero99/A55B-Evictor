@@ -5,7 +5,8 @@
 // glass; it turns nothing (no canopyHinges). This component poses every clip node at
 //   frame = openFrame x max(Canopy.openAmount, parked)
 // where parked eases to 1 at parkedRate/s while the aircraft stands on its wheels, stopped, at idle (the SB-3's parked-canopy
-// rule, SuperBuccaneerSystems.parkedCanopyRate) and back to 0 otherwise. The canopy never jettisons: the escape capsule
+// rule, SuperBuccaneerSystems.parkedCanopyRate) and back to 0 otherwise. Only until it first closes (closedOnce): after that only
+// the game's own open amount opens it. The canopy never jettisons: the escape capsule
 // launches with it shut (EscapeCapsule.canopies is empty).
 // Serialized fields: Unity objects, primitives, Unity structs and arrays only. Per-frame game reads go through FastRead (2026-12-18).
 using System;
@@ -135,14 +136,23 @@ namespace A55BEvictor
             shown = openFrame * u;
         }
 
+        // pilot, 2026-12-22: "stop the canopy from reopening once it closes for the first time and your parked. stock planes dont do
+        // that". The crew closes it once, by raising the throttle while it stands open or by moving off; from then on the parked rule
+        // is off. An aircraft that starts in the air is moving, so it never opens after its landing either. A wheel settling at the
+        // spawn is neither, so it does not count as a closing.
+        const float MovingOff = 2f;   // m/s
+        bool closedOnce;
+
         bool Parked()
         {
-            if (!gear || !body || fInputs == null) return false;
+            if (closedOnce || !gear || !body || fInputs == null) return false;
             bool loaded = false;
             for (int g = 0; g < gear.foldDriver.Length; g++) loaded |= gear.Fold(g) < .01f && gear.Compression(g) > .015f;
             var inputs = FastRead.Object(fInputs, aircraft);
             float throttle = inputs != null && fThrottle != null ? FastRead.Float(fThrottle, inputs, 1f) : 1f;
-            return loaded && body.velocity.magnitude < .5f && throttle < .02f;
+            float speed = body.velocity.magnitude;
+            if (speed > MovingOff || (parked > 0f && throttle >= .02f)) { closedOnce = true; return false; }
+            return loaded && speed < .5f && throttle < .02f;
         }
 
         // performance pass (2026-12-12): the parked test (reflection) runs every 0.25 s. The canopy, hatch and jacks are posed only

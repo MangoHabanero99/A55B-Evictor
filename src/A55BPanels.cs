@@ -127,7 +127,8 @@ namespace A55BEvictor
         internal A55BStoresPanel(Transform anchor, Vector2 size, Material text, Material line, Rect picture, Rect stores, Vector4[] squares, int[] stationOf, IList<string> names)
         {
             this.squares = squares; this.stationOf = stationOf; page = new A55BPage("A55B stores page", anchor, .001f, size.x * 1000f, size.y * 1000f, text, line); var p = page; var c = p.content; float W = p.W, H = p.H;
-            p.Quads(c, "backing", new List<Vector4> { new Vector4(0, H * (stores.y - .003f), W, H) }, 0f, Color.black);
+            const float under = 4f;      // the glass is laid out 185 mm wide in a 181 mm frame: the black ends under the frame, 82 to 90.5 mm from the middle
+            p.Quads(c, "backing", new List<Vector4> { new Vector4(under, H * (stores.y - .003f), W - under, H) }, 0f, Color.black);
             float bw = W * picture.width, bh = H * picture.height, s = Mathf.Min(bw, bh), x0 = W * picture.x + (bw - s) / 2f, y0 = H * picture.y + (bh - s) / 2f;
             marks = new A55BPage.Paint[squares.Length]; var digits = new A55BPage.Strokes(p, c, "station numbers", Mathf.Max(1, squares.Length) * 7, -.8f, Color.black); digits.Begin();
             for (int i = 0; i < squares.Length; i++)
