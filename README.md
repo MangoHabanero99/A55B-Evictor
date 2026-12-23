@@ -59,6 +59,10 @@ Start the game once with the mod installed, then open `BepInEx\config\evictor.a5
 | Cockpit: `Display look` | `A-55B` | Look of the engine, radar and stores screens. `A-55B`: the aircraft's own sharp pages. `Default`: the plainer look, with the game's own dials and radar. Takes effect at once. |
 | Aircraft stock: `Share with SFB-81` | `true` | The A-55B and the SFB-81 share one stock of aircraft. Off: each has its own, and missions that stock only SFB-81s have no A-55Bs in stock. Takes effect from the next mission; in multiplayer the host's setting counts. |
 
+## Custom skins
+
+Make your own with the [A-55B Skin Template](https://github.com/MangoHabanero99/A55B-Skin-Template): a layered Photoshop file, a part map and a Blender file for painting in 3D. It is for 0.1.3 and newer; skins made for it do not fit older versions.
+
 ## Building from source
 
 The DLL's code is all in [`src`](src). [`BUILDING.md`](BUILDING.md) explains how the release DLL is compiled and how the Blueprinter package is embedded in it.
