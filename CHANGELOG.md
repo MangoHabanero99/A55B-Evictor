@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.1
+
+Requires Nuclear Option 0.35 and Blueprinter 2.2.0 or newer.
+
+Cockpit
+- Canopy actuators: painted tube with a label, chrome rod, rubber seal and steel fittings
+- Canopy grab handles: ribbed rubber grips, rounder bends, welds and screws
+- New metal toggle switches on the side panels
+- New ribbed knobs with a line showing their setting
+
+Note
+- Looks only: nothing changed in how the aircraft flies or fights, and skins made for 1.0.0 still fit
+
 ## 1.0.0
 
 Requires Nuclear Option 0.35 and Blueprinter 2.2.0 or newer.
