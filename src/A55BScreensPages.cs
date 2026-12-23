@@ -57,6 +57,7 @@ namespace A55BEvictor
                 Vector2 mid = regCentre.InverseTransformPoint(icons.TransformPoint(icons.rect.center)), edge = regCentre.InverseTransformPoint(icons.TransformPoint(new Vector3(icons.rect.xMax, icons.rect.center.y)));
                 float mm = centreSize.x * 1000f / regCentre.sizeDelta.x;
                 radarPanel = new A55BRadarPanel(centreAnchor, centreSize, text, line, new Vector2(mid.x, -mid.y) * mm, (edge - mid).magnitude * mm); pages.Add(radarPanel.page);
+                if (mapAnchor && mapSize.y > 0f) pages.Add(new A55BLowerFrame(mapAnchor, mapSize, look.size.y, text, line).page);
                 foreach (var p in pages) p.root.gameObject.SetActive(false);
                 PlainRadar(radar);
             }

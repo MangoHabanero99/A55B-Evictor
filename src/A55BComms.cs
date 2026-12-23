@@ -26,7 +26,7 @@ namespace A55BEvictor
         // clip names that say nothing to a pilot: one line each (the aircraft whose takeoff music it is)
         static readonly Dictionary<string, string> Names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
-            { "CAS1 master", "A-19 Brawler" }, { "VTOLTrainer1", "VT-7 Vagrant" }, { "Compass_song1", "T/A-30 Compass" },
+            { "A55B_Takeoff_PacificShrapnel_TeknoAXE", "Pacific Shrapnel" }, { "CAS1 master", "A-19 Brawler" }, { "VTOLTrainer1", "VT-7 Vagrant" }, { "Compass_song1", "T/A-30 Compass" },
         };
 
         Component aircraft; A55BPage page; A55BPage.Line line; bool built, failed; int theme;

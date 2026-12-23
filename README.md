@@ -35,7 +35,7 @@ To update, replace the old `A-55B_Evictor_<version>.dll` with the new one. To un
 The single DLL holds the aircraft's code and its Blueprinter package. Blueprinter finds the package inside the DLL when the game loads. Check `BepInEx\LogOutput.log` for:
 
 ```
-A-55B Evictor runtime 0.1.3 loaded.
+A-55B Evictor runtime 1.0.0 loaded.
 ```
 
 ## What's in it
@@ -61,7 +61,7 @@ Start the game once with the mod installed, then open `BepInEx\config\evictor.a5
 
 ## Custom skins
 
-Make your own with the [A-55B Skin Template](https://github.com/MangoHabanero99/A55B-Skin-Template): a layered Photoshop file, a part map and a Blender file for painting in 3D. It is for 0.1.3 and newer; skins made for it do not fit older versions.
+Make your own with the [A-55B Skin Template](https://github.com/MangoHabanero99/A55B-Skin-Template): a layered Photoshop file, a part map and a Blender file for painting in 3D. It is for 1.0.0 and newer; skins made for it do not fit older versions.
 
 ## Building from source
 
@@ -72,6 +72,7 @@ The DLL's code is all in [`src`](src). [`BUILDING.md`](BUILDING.md) explains how
 - Built with [Blueprinter](https://github.com/nikkorap/NOBlueprinter-Releases) by nikkorap.
 - Runs on [BepInEx](https://github.com/BepInEx/BepInEx).
 - Nuclear Option is by Shockfront Studios. This mod is not affiliated with or endorsed by Shockfront Studios.
+- **Takeoff music:** ["Pacific Shrapnel"](https://teknoaxe.com/Link_Code_3.php?q=2338&genre=Metal) by TeknoAXE, licensed under [Creative Commons Attribution 4.0 International (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/). Changes: the first six seconds were cut, with a short fade-in, and the track was re-encoded for the game. The same credit is embedded in the release DLL as `CREDITS.txt`. TeknoAXE does not endorse this mod.
 - **Telemetry screen lettering:** drawn from the [Cascadia Mono](https://github.com/microsoft/cascadia-code) typeface, © Microsoft Corporation, under the [SIL Open Font License 1.1](https://openfontlicense.org). Only a rasterised glyph sheet ships, not the font. The same credit is embedded in the release DLL as `CREDITS.txt`.
 - **AGR-50 launch sounds:** original, synthesised for these mods (no third-party or game audio).
 
@@ -80,6 +81,8 @@ The DLL's code is all in [`src`](src). [`BUILDING.md`](BUILDING.md) explains how
 **Code: free to use.** The source code in this repository ([`src`](src) and [`tools`](tools)) may be read, used, changed and shared, in other mods too. A credit back to this project is appreciated.
 
 **Aircraft art: all rights reserved.** The 3D model, textures, liveries, cockpit art and the Blueprinter package built from them, inside the release DLL, belong to the author. You may download the mod and play with it. Do not re-upload, redistribute, modify or reuse the model or any of its art, in whole or in part, without the author's written permission.
+
+**Takeoff music.** "Pacific Shrapnel" is not covered by the reservation above. It stays under CC BY 4.0 (see Credits).
 
 **Telemetry lettering.** The glyph sheet drawn from Cascadia Mono is not covered by the reservation above. It stays under the SIL Open Font License 1.1 (see Credits).
 

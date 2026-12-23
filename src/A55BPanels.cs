@@ -157,6 +157,18 @@ namespace A55BEvictor
         }
     }
 
+    // the lower screen (map or terrain radar over the telemetry, one glass in one frame): the radar screen's frame round all of it
+    // (pilot, 2026-12-23: "Add a green border on the display like the radar has to the map / TFR screen")
+    sealed class A55BLowerFrame
+    {
+        internal readonly A55BPage page;
+        internal A55BLowerFrame(Transform mapAnchor, Vector2 map, float telemetryHeight, Material text, Material line)      // the map's glass (m) and the height of the telemetry's, which goes on under it
+        {
+            page = new A55BPage("A55B lower screen frame", mapAnchor, .001f, map.x * 1000f, map.y * 1000f, text, line);
+            var frame = new List<Vector4>(); A55BPage.Frame(frame, 1.2f, 1.2f, page.W - 1.2f, page.H + telemetryHeight * 1000f - 1.2f, .5f); page.Quads(page.content, "frame", frame, -.4f, A55BPage.Label);
+        }
+    }
+
     // centre screen: frame, rings and ranges round the game's own radar picture (cone, sweep and contacts stay the game's)
     sealed class A55BRadarPanel
     {

@@ -1,12 +1,14 @@
 # Changelog
 
-## 0.1.3
+## 1.0.0
 
 Requires Nuclear Option 0.35 and Blueprinter 2.2.0 or newer.
 
 New
 - Mission "[A-55B Evictor] Depot Strike": fly solo to destroy a PALA vehicle depot on a heavily defended airbase
 - Config setting for the cockpit displays: the A-55B's own pages, or the plainer default look
+- Takeoff music: "Pacific Shrapnel" by TeknoAXE (CC BY 4.0)
+- Custom skins: make your own with the A-55B Skin Template (https://github.com/MangoHabanero99/A55B-Skin-Template)
 - The TK / 4080 fin lettering turns black or white to suit the paint of any skin; a skin can hide it or the faction logos
 
 Cockpit
@@ -15,18 +17,22 @@ Cockpit
 - Darker grey, new wall panels, repainted canopy frame with rivets and grab handles, light wear on metal edges
 - New rudder pedals, seat cushions and stick mount; bigger landing gear lever; light weathering on the throttles
 - Terrain radar page in one color, following your HUD color
+- Green border around the lower screen, like the radar's; radio display all green
+- The frame of the weapon display follows the curve of the glare shield without a gap
 - From outside: stick, throttles, dark screens and seat brace are visible, and the gap behind the cockpit is covered
 
 Visuals
 - New skin texture layout: 13% sharper, all ten liveries, relief and damage redone on it
+- Bombs and missiles packed in the weapon bays hang in metal racks with yellow clamps
 - New landing gear: thicker struts, crossing support beam, new wheels with more tyre and less rim, off-white paint
 - Front gear lights have white faces that look lit
-- Perforated metal backs on the airbrakes
+- Perforated metal backs on the airbrakes, and the recesses under them mirror each other
 - New engine intake: 24 swept fan blades, spinner, bolted ring and repainted duct
 - Paint gloss is even and streamlined, without the blotches
 
 Performance
 - Much smaller lag spike when the aircraft breaks up with stores on
+- Fewer large fireballs and smaller fuel fires in a crash
 - Static cockpit parts are drawn as one object
 - Torn edges inside the airframe are only drawn once the aircraft is damaged
 

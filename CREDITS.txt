@@ -1,5 +1,12 @@
 A-55B Evictor - third-party credits
 
+Takeoff music - "Pacific Shrapnel" by TeknoAXE (https://teknoaxe.com/Link_Code_3.php?q=2338&genre=Metal).
+Licensed under Creative Commons Attribution 4.0 International (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/
+Changes: the first six seconds were cut, so it starts at the phrase at 0:06, with an 8 ms fade-in; the track was re-encoded as
+Ogg Vorbis by Unity for the game package.
+This recording is not covered by the mod's "all rights reserved" terms for its aircraft art; it stays under CC BY 4.0.
+TeknoAXE does not endorse this mod.
+
 Telemetry screen lettering - drawn from the Cascadia Mono typeface (bold), Copyright (c) 2019 - Present, Microsoft Corporation,
 with Reserved Font Name Cascadia Code. Licensed under the SIL Open Font License, Version 1.1 (https://openfontlicense.org).
 The mod ships only a rasterised glyph sheet (Textures/A55B_TelemetryGlyphs.png, drawn by
