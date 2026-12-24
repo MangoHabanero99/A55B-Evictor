@@ -155,6 +155,7 @@ namespace A55BEvictor
             if (bootGate) try { BootGate(); } catch (Exception e) { bootGate = null; Debug.LogWarning("A55BScreens: boot gate stopped: " + e.Message); }
             if (throttleListener != null) try { ThrottleKick(); } catch (Exception e) { StopListeningForThrottle(); Debug.LogWarning("A55BScreens: throttle start stopped: " + e.Message); }
             if (terminals != null) try { BootTerminals(); } catch (Exception e) { terminals = null; Debug.LogWarning("A55BScreens: boot terminals stopped: " + e.Message); }
+            HudFrame();   // our wing gauge on the HUD: apart from the screens, so theirs failing leaves it alone
             if (failed) { if (!blanked) Blank(); return; }
             // Performance pass (2026-12-12): an aircraft that is not the local pilot's never gets the tac screen, so after the first
             // seconds it is looked at every 2 s (was every 0.5 s, re-blanking each time), and blanked once
@@ -181,19 +182,7 @@ namespace A55BEvictor
                 Show(enginesFace, ourRT, Uv(rEng)); Show(healthFace, ourRT, Uv(rHealth));
             }
             Show(stripFace, ourRT, Uv(rStrip));
-            // the HUD patches: each scene scan (FindObjectsOfType) runs only until its patch is applied, at most HudScanSeconds after
-            // it was armed (at setup, on a HUD mode change, or when a patched target has gone: ArmHudScans)
-            if (Time.time >= nextTargetCheck) { nextTargetCheck = Time.time + .5f; CheckPatchedTargets(); }
-            // the boot hides the physical HUD, and a scan does not find what is hidden: what is still pending gets its time again after it
-            bool booting = aircraft && A55BBoot.Phase(aircraft) != A55BBoot.Ready;
-            if (hudBooting && !booting && (sweepPending || hornPending || physHornPending || wingPending)) hudScanUntil = Time.time + HudScanSeconds;
-            hudBooting = booting;
-            bool scanning = Time.time < hudScanUntil;
-            if (!sweepDone && sweepPending && scanning && Time.time >= nextSweep) { nextSweep = Time.time + 1f; try { SweepIcon(); } catch (Exception e) { sweepDone = true; Debug.LogWarning("A55BScreens: wing-sweep icon not replaced: " + e.Message); } }
-            if (!hornDone && hornPending && scanning && Time.time >= nextHorn) { nextHorn = Time.time + 1f; try { StallHorn(); } catch (Exception e) { hornDone = true; Debug.LogWarning("A55BScreens: stall warning keeps the game's angle: " + e.Message); } }
-            if (!physHudDone && Time.time >= nextPhysHud) { nextPhysHud = Time.time + .5f; try { PhysicalHud(); } catch (Exception e) { physHudDone = true; Debug.LogWarning("A55BScreens: physical HUD keeps the game's apps: " + e.Message); } }
-            wingFrameDue = physWings.Count > 0;
-            if (!physHornDone && physHornPending && scanning && Time.time >= nextPhysHorn) { nextPhysHorn = Time.time + 1f; try { PhysicalStallHorn(); } catch (Exception e) { physHornDone = true; Debug.LogWarning("A55BScreens: physical HUD stall warning keeps the game's angle: " + e.Message); } }
+            if (Time.time >= nextBootSound) { nextBootSound = Time.time + .5f; KeepBootSound(); }
             bool tgt = !broken && camWindow && camWindow.activeInHierarchy, land = !broken && landWindow && landWindow.activeInHierarchy;
             if ((tgt || land) && !camTexFailed) try { CameraTexture(); } catch (Exception e) { camTexFailed = true; Debug.LogWarning("A55BScreens: target camera keeps the game's texture: " + e.Message); }
             if (tgt) FitCameraWindow(camWindow);
@@ -217,15 +206,6 @@ namespace A55BEvictor
         bool readoutsViewed;
 
         // ---- HUD scan arming
-        const float HudScanSeconds = 20f;
-        float hudScanUntil, nextTargetCheck; bool hudBooting, sweepPending, hornPending, physHornPending, appsPending, wingPending;
-        void ArmHudScans()
-        {
-            hudScanUntil = Time.time + HudScanSeconds;
-            sweepPending = hornPending = physHornPending = appsPending = wingPending = true;
-            nextSweep = nextHorn = nextPhysHorn = 0f;
-        }
-
         // ---------------------------------------------------------------- setup (once the game has spawned the local tac screen)
         void Setup()
         {
@@ -338,7 +318,6 @@ namespace A55BEvictor
             moved.Clear(); layoutsOff.Clear(); madeInStock.Clear();   // set up: nothing to give back
             TfrSetup();
             PagesSetup();
-            ArmHudScans();
             ready = true;
             Debug.Log("A55BScreens: bound to the game's tac screen" + (eng ? "" : ", no engine rows") + (masksMissing ? ", regions not clipped" : ""));
         }
@@ -1142,7 +1121,6 @@ namespace A55BEvictor
         }
 
         // ---------------------------------------------------------------- HUD wing-sweep icon: our body half and wing in the game's gauge
-        bool sweepDone; float nextSweep; readonly HashSet<int> sweepPatched = new HashSet<int>();
         sealed class SweepGauge
         {
             public Component label, gauge, arcImg, maxLabel, limitSrc; public object wing; public RectTransform wingImg, arc, maxRect, body; public A55BSweepLimit limit;
@@ -1168,7 +1146,8 @@ namespace A55BEvictor
             for (int i = sweepLabels.Count - 1; i >= 0; i--)
             {
                 var sg = sweepLabels[i]; var l = sg.label; var w = sg.wing;
-                if (!l || w == null || (w is UnityEngine.Object uo && !uo)) { sweepLabels.RemoveAt(i); ArmHudScans(); continue; }   // gone: look for its successor
+                if (!l || w == null || (w is UnityEngine.Object uo && !uo)) { sweepLabels.RemoveAt(i); continue; }
+                if (!l.gameObject.activeInHierarchy) continue;   // the player's HUD is the other one, or hidden
                 if (sg.wingAngle == null) continue;
                 float a = sg.wingAngle();
                 bool limited = sg.limit && sg.limit.Limited && sg.upperLimit != null;
@@ -1232,118 +1211,57 @@ namespace A55BEvictor
             tex.SetPixels32(px); tex.Apply(false, true);
             return discSprite = Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(.5f, .5f), 100f);
         }
-        // Stall warning (pilot, 2026-12-17: "I think the stall warning triggers too easily on turns?"). The game's HUD AoADisplay
-        // sounds the horn and flashes STALL above its hornThreshold, a number on the HUD extras prefab: ours is the AB-4's
-        // (a stock placeholder, patched in at load), 15 deg, as on every stock bomber and trainer; the fighters have 30. Our wing's
-        // lift peaks at 17 deg (CLmax 1.30), and a hard turn near corner speed rides at 15-17 deg, so the horn sounded through every
-        // max-rate turn while the wing was still short of its peak. The horn and the AoA number's red end now sit StallHornDeg,
-        // just past the peak, on the displays showing this aircraft only. Checked every second: each spawn builds a new HUD
-        const float StallHornDeg = 18f, StallHornMaxDeg = 60f;
-        bool hornDone; float nextHorn; readonly HashSet<int> hornPatched = new HashSet<int>();
-        void StallHorn()
+        // the boot handler goes on listening for the game's pause after its boot, and its sound source can be gone by then: each pause and resume
+        // threw, and whatever the game had to tell after it was not told (2026-12-22, Player.log). It gets a silent one.
+        FieldInfo fBootSound; float nextBootSound;
+        void KeepBootSound()
         {
-            var dt = Type.GetType("AoADisplay, Assembly-CSharp"); if (dt == null) { hornDone = true; return; }
-            foreach (var o in FindObjectsOfType(dt))
-            {
-                if (!(o is Component d) || !d || hornPatched.Contains(d.GetInstanceID())) continue;
-                if (!ReferenceEquals(Get(d, "aircraft"), aircraft)) continue;   // not yet initialised, or another aircraft's
-                var fh = Up(dt, "hornThreshold"); var fg = Up(dt, "gradientMax");
-                if (fh == null || !(fh.GetValue(d) is float was) || was <= 0f || was >= StallHornMaxDeg) { hornDone = true; return; }
-                fh.SetValue(d, StallHornDeg);
-                if (fg != null && fg.GetValue(d) is float) fg.SetValue(d, StallHornDeg);
-                hornPatched.Add(d.GetInstanceID());
-                patchedTargets.Add(d); hornPending = false;   // applied: no more scans until re-armed
-            }
+            if (!bootHandler || BootingNow()) return;
+            fBootSound = fBootSound ?? bootHandler.GetType().GetField("bootSequenceAudioSource", Any);
+            if (fBootSound != null && !(fBootSound.GetValue(bootHandler) is AudioSource had && had)) { var silent = bootHandler.gameObject.AddComponent<AudioSource>(); silent.playOnAwake = false; fBootSound.SetValue(bootHandler, silent); }
         }
-        // Game 0.35 (pilot, 2026-12-17: "why do i still get stall warning when turning on the A-55B at speeds 500+kph?"): the new
-        // physical HUD has its own NuclearOption.PhysicalHUD.PhysicalAoADisplay, whose hornThreshold and gradientMax come from the
-        // game's HUD prefab (15 deg by default) and never from the aircraft (0.35 IL: only its constructor writes them), so the patch
-        // above, on the legacy AoADisplay, never reached it. The same StallHornDeg is set while the display shows this aircraft, and
-        // the game's values go back when it shows another aircraft or this component goes (the physical HUD outlives the aircraft).
-        bool physHornDone; float nextPhysHorn;
-        readonly Dictionary<Component, (float horn, float grad)> physHorn = new Dictionary<Component, (float, float)>();
-        static Type physAoaType; static FieldInfo fPhysHorn, fPhysGrad;
-        void PhysicalStallHorn()
+
+        // The flat HUD's wing gauge, the still part: our wing and body in place of the AB-4's, on our HUD prefab (A55BHud.Make, called on the
+        // aircraft prefab's component). False where the gauge is not laid out as the AB-4's: scaler / pivotOffset / wingPivot / wingIcon, the body
+        // image "fuselage" beside them.
+        internal bool GaugeArt(Component gauge, float aMin)
         {
-            if (physAoaType == null)
-            {
-                physAoaType = Type.GetType("NuclearOption.PhysicalHUD.PhysicalAoADisplay, Assembly-CSharp");
-                if (physAoaType == null) { physHornDone = true; return; }   // no physical HUD in this game version
-                fPhysHorn = Up(physAoaType, "hornThreshold"); fPhysGrad = Up(physAoaType, "gradientMax");
-            }
-            if (fPhysHorn == null) { physHornDone = true; return; }
-            foreach (var o in FindObjectsOfType(physAoaType))
-            {
-                if (!(o is Component d) || !d) continue;
-                bool ours = aircraft && ReferenceEquals(Get(d, "aircraft"), aircraft), patched = physHorn.TryGetValue(d, out var was);
-                if (ours && !patched && fPhysHorn.GetValue(d) is float h && h > 0f && h < StallHornMaxDeg)
-                {
-                    physHorn[d] = (h, fPhysGrad?.GetValue(d) is float g ? g : float.NaN);
-                    fPhysHorn.SetValue(d, StallHornDeg);
-                    if (fPhysGrad != null) fPhysGrad.SetValue(d, StallHornDeg);
-                    patchedTargets.Add(d); physHornPending = false;   // applied: no more scans until re-armed
-                }
-                else if (!ours && patched) { RestorePhysicalHorn(d, was); physHorn.Remove(d); }
-            }
-        }
-        void RestorePhysicalHorn(Component d, (float horn, float grad) was)
-        {
-            if (!d || fPhysHorn == null) return;
-            fPhysHorn.SetValue(d, was.horn);
-            if (fPhysGrad != null && !float.IsNaN(was.grad)) fPhysGrad.SetValue(d, was.grad);
-        }        // every live wing gauge in the AB-4's layout (scaler / pivotOffset / wingPivot / wingIcon, the body image "fuselage" beside
-        // them): the first pass patched whichever gauge FindObjectOfType returned (another mod's, "body no") and the pilot still saw
-        // the AB-4's. Checked every second: the game builds a new HUD with each spawn
-        void SweepIcon()
-        {
-            if (!sweepBody || !sweepWing) { sweepDone = true; return; }
-            var gt = Type.GetType("WingAngleGauge, Assembly-CSharp"); if (gt == null) { sweepDone = true; return; }
-            foreach (var o in FindObjectsOfType(gt))
-                if (o is Component g && g && !sweepPatched.Contains(g.GetInstanceID()) && PatchGauge(g))
-                { sweepPatched.Add(g.GetInstanceID()); patchedTargets.Add(g); sweepPending = false; }   // applied: no more scans until re-armed
-        }
-        // every HUD component a scan has patched; one that has gone re-arms the scans (CheckPatchedTargets, every 0.5 s)
-        readonly List<Component> patchedTargets = new List<Component>();
-        void CheckPatchedTargets()
-        {
-            bool gone = false;
-            for (int i = patchedTargets.Count - 1; i >= 0; i--) if (!patchedTargets[i]) { patchedTargets.RemoveAt(i); gone = true; }
-            if (gone) ArmHudScans();
-            // the boot handler goes on listening for the game's pause after its boot, and its sound source can be gone by then: each pause and resume
-            // threw, and whatever the game had to tell after it was not told (2026-12-22, Player.log). It gets a silent one.
-            if (bootHandler && !BootingNow())
-            {
-                fBootSound = fBootSound ?? bootHandler.GetType().GetField("bootSequenceAudioSource", Any);
-                if (fBootSound != null && !(fBootSound.GetValue(bootHandler) is AudioSource had && had)) { var silent = bootHandler.gameObject.AddComponent<AudioSource>(); silent.playOnAwake = false; fBootSound.SetValue(bootHandler, silent); }
-            }
-        }
-        FieldInfo fBootSound;
-        bool PatchGauge(Component gauge)
-        {
+            if (!sweepBody || !sweepWing) return false;
             // the gauge's "wingIcon" field is the turning wingPivot (stock prefab); the wing image is its child "wingIcon"
             var pivot = Get(gauge, "wingIcon") as RectTransform; if (!pivot) return false;
             var wing = Child(pivot, "wingIcon") as RectTransform; if (!wing) return false;
             var offset = pivot.parent as RectTransform; var scaler = offset ? offset.parent : null;
-            var body = scaler ? Child(scaler, "fuselage") as RectTransform : null;
-            if (!body) return false;   // not the AB-4's gauge layout: leave it
+            var body = scaler ? Child(scaler, "fuselage") as RectTransform : null; if (!body) return false;
+            var wImg = ImageOf(wing); var bImg = ImageOf(body); if (!wImg || !bImg) return false;
             float k = sweepUnitsPerMetre / Mathf.Max(1e-3f, sweepPpm);   // gauge units per art px
-            var wImg = wing.GetComponent(imageTemplate ? imageTemplate.GetType() : typeof(Behaviour));
-            if (wImg) { SetProp(wImg, "sprite", sweepWing); SetProp(wImg, "preserveAspect", false); }
-            float ps = pivot ? Mathf.Max(1e-3f, pivot.localScale.x) : 1f;
+            SetProp(wImg, "sprite", sweepWing); SetProp(wImg, "preserveAspect", false);
+            float ps = Mathf.Max(1e-3f, pivot.localScale.x);
             wing.localScale = Vector3.one; wing.sizeDelta = new Vector2(sweepWingGeo.x, sweepWingGeo.y) * k / ps;
             wing.pivot = new Vector2(sweepWingGeo.z / sweepWingGeo.x, 1f - sweepWingGeo.w / sweepWingGeo.y);
             // pilot: "the wing sweep graphic doesnt match the actual wing sweep". The gauge turns the pivot by the leading edge's sweep
             // (SwingWingController.displayAngleMin..Max, the builder's SpreadLeSweep..+SweepMax); our art is drawn spread, already at
-            // displayAngleMin, so the image is turned back by that much. The label the game writes is the commanded sweep (the sweep
-            // input, customAxis1); LateUpdate writes the actual one over it (sweepLabels)
-            var wingIf = Get(gauge, "wingAngleInterface");
-            float aMin = wingIf != null && Get(wingIf, "displayAngleMin") is float m0 ? m0 : 0f;
+            // displayAngleMin, so the image is turned back by that much
             wing.localRotation = Quaternion.Euler(0, 0, -aMin);
+            SetProp(bImg, "sprite", sweepBody); SetProp(bImg, "preserveAspect", false);
+            body.localScale = Vector3.one; body.localRotation = Quaternion.identity;
+            body.sizeDelta = new Vector2(sweepBodyGeo.x, sweepBodyGeo.y) * k;
+            body.pivot = new Vector2(sweepBodyGeo.z / sweepBodyGeo.x, 1f - sweepBodyGeo.w / sweepBodyGeo.y);
+            body.anchorMin = body.anchorMax = offset.anchorMin; body.anchoredPosition = offset.anchoredPosition + pivot.anchoredPosition + wing.anchoredPosition * ps;
+            return true;
+        }
+        static Component ImageOf(Component c) { foreach (var x in c.GetComponents<Component>()) if (x && x.GetType().Name == "Image") return x; return null; }
+
+        // the live part, on the HUD the game made from our prefab: the actual sweep, the MAX label, the limit's sector and the TFR line
+        void GaugeLive(Component gauge)
+        {
+            var pivot = (RectTransform)Get(gauge, "wingIcon"); var wing = (RectTransform)Child(pivot, "wingIcon"); var body = (RectTransform)Child(pivot.parent.parent, "fuselage");
+            // the label the game writes is the commanded sweep (the sweep input, customAxis1); LateUpdate writes the actual one over it (sweepLabels)
+            var wingIf = Get(gauge, "wingAngleInterface");
             if (wingIf != null && Get(gauge, "label") is Component lbl)
             {
                 // the limit's red sector: a radially filled UI Image behind the wing, driven by SweepLabels only
                 RectTransform arc = null; Component arcImg = null;
-                var it = imageTemplate ? imageTemplate.GetType() : null;
+                var it = ImageOf(wing)?.GetType();
                 if (it != null)
                 {
                     var go = new GameObject("wingLimitArc", typeof(RectTransform)); go.layer = pivot.gameObject.layer;
@@ -1376,18 +1294,7 @@ namespace A55BEvictor
                                                  labelColour = Getter<Color>(lbl, "color"), setMaxColour = Setter<Color>(mxLabel, "color"),
                                                  setArcFill = Setter<float>(arcImg, "fillAmount"), setArcColour = Setter<Color>(arcImg, "color") });
             }
-            if (body && offset)
-            {
-                var bImg = body.GetComponent(imageTemplate ? imageTemplate.GetType() : typeof(Behaviour));
-                if (bImg) { SetProp(bImg, "sprite", sweepBody); SetProp(bImg, "preserveAspect", false); }
-                body.localScale = Vector3.one; body.localRotation = Quaternion.identity;
-                body.sizeDelta = new Vector2(sweepBodyGeo.x, sweepBodyGeo.y) * k;
-                body.pivot = new Vector2(sweepBodyGeo.z / sweepBodyGeo.x, 1f - sweepBodyGeo.w / sweepBodyGeo.y);
-                body.anchorMin = body.anchorMax = offset.anchorMin; body.anchoredPosition = offset.anchoredPosition + (pivot ? pivot.anchoredPosition : Vector2.zero) + wing.anchoredPosition * ps;
-            }
             ClearLabel(gauge.transform);
-            Debug.Log($"A55BScreens: HUD wing-sweep icon is the A-55B's ({gauge.gameObject.name})");
-            return true;
         }
         // pilot, 2026-12-09: "the word WING is clipping the altimeter HUD": the gauge's "label" is moved down until its box is
         // LabelMargin under the altitude readout's box wherever the two overlap across
@@ -1771,11 +1678,9 @@ namespace A55BEvictor
         A55BOwnAirframeHider ownHider; bool hiderFailed;
         void OnDestroy()
         {
-            foreach (var kv in physHorn) RestorePhysicalHorn(kv.Key, kv.Value);   // the physical HUD outlives this aircraft
-            physHorn.Clear();
             DestroyTfrPage();
             PagesOff();
-            RestorePhysicalHud();   // our wing art off the game's HUD and its flare / weapon apps back on
+            ClearPhysicalWings();
             ownHider?.Dispose(); if (ourRT) { ourRT.Release(); Destroy(ourRT); }
             if (camTexWatching) { Application.logMessageReceived -= CamTexLog; camTexWatching = false; }
             if (camTex)

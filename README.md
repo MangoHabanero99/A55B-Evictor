@@ -35,7 +35,7 @@ To update, replace the old `A-55B_Evictor_<version>.dll` with the new one. To un
 The single DLL holds the aircraft's code and its Blueprinter package. Blueprinter finds the package inside the DLL when the game loads. Check `BepInEx\LogOutput.log` for:
 
 ```
-A-55B Evictor runtime 1.0.1 loaded.
+A-55B Evictor runtime 1.0.2 loaded.
 ```
 
 ## What's in it
@@ -47,6 +47,7 @@ A-55B Evictor runtime 1.0.1 loaded.
 - **Diverse Playstyles:** Low RCS if you only fly with internal munitions, or come in loud and hot with all pylons equipped. Alternatively, it can be a decent air-to-air fighter with generous missile capacity and 25mm rotary cannons.
 - **Terrain Following (TFR):** Hold Flight Assist to let the aircraft hug the terrain at 25, 50 or 75 m, with a terrain radar page in the cockpit. AI pilots fly it fast and low too.
 - **Included mission:** *[A-55B Evictor] Depot Strike*, a solo strike on a PALA vehicle depot at a heavily defended airbase.
+- **Works with Aryx's weapon pack (optional):** With the pack installed, 29 of its loads can be fitted to the pylons and bays, including a rotary drum of 20 AGM-76 Atlatl. Only the names are referenced: nothing of the pack is included here.
 - **10 Custom 4K Liveries:** Works for both BDF and PALA with the decals applying based on faction.
 
 ## Settings
@@ -74,6 +75,7 @@ The DLL's code is all in [`src`](src). [`BUILDING.md`](BUILDING.md) explains how
 - Nuclear Option is by Shockfront Studios. This mod is not affiliated with or endorsed by Shockfront Studios.
 - **Takeoff music:** ["Pacific Shrapnel"](https://teknoaxe.com/Link_Code_3.php?q=2338&genre=Metal) by TeknoAXE, licensed under [Creative Commons Attribution 4.0 International (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/). Changes: the first six seconds were cut, with a short fade-in, and the track was re-encoded for the game. The same credit is embedded in the release DLL as `CREDITS.txt`. TeknoAXE does not endorse this mod.
 - **Telemetry screen lettering:** drawn from the [Cascadia Mono](https://github.com/microsoft/cascadia-code) typeface, © Microsoft Corporation, under the [SIL Open Font License 1.1](https://openfontlicense.org). Only a rasterised glyph sheet ships, not the font. The same credit is embedded in the release DLL as `CREDITS.txt`.
+- **Optional weapons:** the weapon pack is by Aryx. This mod only refers to its weapons by name.
 - **AGR-50 launch sounds:** original, synthesised for these mods (no third-party or game audio).
 
 ## Usage rights

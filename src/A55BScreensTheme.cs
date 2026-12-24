@@ -32,7 +32,7 @@ namespace A55BEvictor
             StockGreens();
             A55BBootTerminals.Green = A55BTheme.Hex(A55BTheme.Tint(new Color(.36f, .96f, .55f)));
             A55BTfrPicture.Theme((r, g, b) => { var c = A55BTheme.Tint(new Color(r, g, b)); return (c.r, c.g, c.b); }); tfrPicture?.Clear();
-            RestorePhysicalHud(); physHudDone = false; ArmHudScans();   // our art on the game's HUD takes the HUD's colour when it is put on
+            hudRetintAt = Time.time + .5f;   // our art on the 3D HUD takes the HUD's colour when it is drawn; the game has put its new one on by then
         }
 
         void StockGreens()

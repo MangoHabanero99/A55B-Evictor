@@ -39,7 +39,7 @@ namespace A55BEvictor
 
         // Game 0.35: rebuild the A-55B's default loadout once Blueprinter has put it in the encyclopedia (A55BCompat). Checked
         // every 2 s (a reflection walk of the encyclopedia's aircraft list); after that only a reloaded definition does any work.
-        // Also the physical HUD extras (the AB-4's), so the 0.35 boot hides and starts the physical HUD (A55BCompat.FillPhysicalHudExtras).
+        // Also the aircraft's own HUD prefabs, flat and 3D (A55BHud).
         // 2026-12-18 (code review): the encyclopedia is read through its loader (no "not preloaded" error before the menu has
         // loaded it); once both jobs are done the poll only asks A55BCompat.EncyclopediaUnchanged (encyclopedia, list length, our
         // definition's parameters) and runs them again when something changed; a job that throws is retried, and only after
@@ -50,7 +50,7 @@ namespace A55BEvictor
         readonly Job[] jobs =
         {
             new Job { name = "default loadout", run = A55BCompat.ApplyDefaultLoadout },
-            new Job { name = "physical HUD extras", run = A55BCompat.FillPhysicalHudExtras },
+            new Job { name = "own HUD", run = A55BHud.GiveOwn },
             new Job { name = "hit sounds and effects", run = A55BCompat.FillRenamedAssets },
             new Job { name = "empty weapon options", run = A55BCompat.AddEmptyOptions },
             new Job { name = "shaders of the screens' materials", run = A55BCompat.UseGameShaders },

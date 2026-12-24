@@ -6,16 +6,11 @@
 //  - The physical HUD is a set of PhysicalHUDApp components under PhysicalHUDAppManager (GetComponentsInChildren(true)), refreshed in
 //    its LateUpdate when isActiveAndEnabled. The legacy HUD's apps (HUDApp) show only where no physical app of their type is active
 //    (HUDAppManager.EvaluateGranularFallback, run at Start, on a HUD mode change and when the physical manager initialises).
-//  - The flare / jammer readout is PhysicalCounterMeasureIndicator (legacy CountermeasureIndicator), the weapon select
-//    PhysicalWeaponIndicator (legacy WeaponIndicator). Each has a field "aircraft". Their Show(bool) is called from Refresh and from
-//    weapon-manager events, so they are hidden by switching their GameObject off (what the game itself does to a legacy app) while
-//    they show this aircraft, and switched back on when they show another one or this component goes (the physical HUD outlives
-//    the aircraft). A legacy app is switched back on only in the legacy HUD mode, where the game would show it.
 //  - The wing gauge is PhysicalWingAngleGauge: "wingIcon" (a Transform the game turns to (0, 0, GetWingAngle()) each frame),
 //    "inputPivot" (the commanded-sweep pointer and its arc, turned to the commanded angle), "label" (a TextMeshPro, "WING {0}°" of
 //    the commanded angle), "fadeRenderers" with "fadeAlphas" (MeshRenderers the game fades after 5 s without a change, colour through
-//    HUDMeshRendererHelper's property block, alpha = fadeAlphas[i] x opacity) and "opacity". Its art is the AB-4's (our physical HUD
-//    extras are the AB-4's, A55BCompat.FillPhysicalHudExtras), drawn on MeshRenderers whose material takes _BaseMap and
+//    HUDMeshRendererHelper's property block, alpha = fadeAlphas[i] x opacity) and "opacity". Our 3D HUD prefab is made from the AB-4's
+//    (A55BHud), whose art never draws on ours; art there is drawn on MeshRenderers whose material takes _BaseMap and
 //    _BaseMap_ST from a property block (PhysicalWeaponIndicator.UpdateIcon sets a sprite this way).
 // Our wing art (sweepBody / sweepWing, the same sprites as the legacy gauge's) goes on two quads of ours in the stock renderers'
 // material and layer: the wing a child of wingIcon (so the game turns it), the body beside it with its hinge on wingIcon's origin.
@@ -34,20 +29,12 @@ namespace A55BEvictor
 {
     public sealed partial class A55BScreens
     {
-        bool physHudDone; float nextPhysHud;
+        float hudRetintAt;   // our 3D art is drawn afresh then, in the player's new HUD colour (0: nothing due)
         // pilot, 2026-12-17 (screenshot: our art twice the AB-4 graphic's height, "way too big"): the AB-4's wing quad is padded, so
         // fitting our wing to its reach drew the A-55B (long fuselage, short swing wing) about 520 px tall where the AB-4's graphic
         // is about 255 px at the same HUD scale; the art is drawn at this share of that fit
         const float PhysicalArtScale = .5f;
         const string BodyArtName = "(?i)fuselage|body|plane|aircraft";   // the AB-4's own fuselage art among the gauge's renderers
-        // HUD apps switched off while they show this aircraft, one type name a line. Pilot, 2026-12-19: "Add back on flares/jammer and
-        // weapon select to visual HUD like stock planes have": the list is empty, so the game's weapon and countermeasure apps show as
-        // on any stock aircraft (the cockpit strip shows them as well). Were: the physical and legacy CounterMeasure / Weapon indicators
-        // ("NuclearOption.PhysicalHUD.PhysicalCounterMeasureIndicator", "NuclearOption.PhysicalHUD.PhysicalWeaponIndicator",
-        // "CountermeasureIndicator", "WeaponIndicator").
-        static readonly string[] HiddenApps = { };
-        static Type[] hiddenAppTypes; static Type physWingGaugeType, hudModeManagerType;
-        readonly List<(GameObject go, Component app, bool legacy)> hudHidden = new List<(GameObject, Component, bool)>();
 
         sealed class PhysWing
         {
@@ -76,7 +63,7 @@ namespace A55BEvictor
             if (sweepLabels.Count > 0) try { SweepLabels(); } catch (Exception e) { sweepLabels.Clear(); Debug.LogWarning("A55BScreens: HUD wing label and sweep limit stopped: " + e.Message); }
             if (!wingFrameDue) return;
             wingFrameDue = false;
-            try { PhysicalWingFrame(); } catch (Exception e) { RestorePhysicalHud(); physHudDone = true; Debug.LogWarning("A55BScreens: physical HUD wing art stopped: " + e.Message); }
+            try { PhysicalWingFrame(); } catch (Exception e) { ClearPhysicalWings(); Debug.LogWarning("A55BScreens: physical HUD wing art stopped: " + e.Message); }
         }
         // the whole degree shown: it changes only once the angle is well past the half, so an angle at rest there does not flip
         static int Steady(float a, ref int shown) { if (shown == int.MinValue || Mathf.Abs(a - shown) > .6f) shown = Degrees(a); return shown; }
@@ -100,77 +87,30 @@ namespace A55BEvictor
         MaterialPropertyBlock physBlock;
         static FieldInfo fPwIcon, fPwInput, fPwLabel, fPwFade, fPwAlphas, fPwOpacity, fPwWingIf, fPwAircraft;
 
-        static FieldInfo fHudModeI; static PropertyInfo pIsPhysical;
-        bool PhysicalMode()
+        // Every frame. The game makes the local pilot's HUD from our prefabs (A55BHud), and each announces itself (A55BHudExtras.Live). Our live
+        // parts go on a gauge the first time it shows; the flat and the 3D HUD each have theirs, and the player can change over at any time.
+        void HudFrame()
         {
-            hudModeManagerType ??= Type.GetType("NuclearOption.PhysicalHUD.HUDModeManager, Assembly-CSharp");
-            if (hudModeManagerType == null) return false;
-            fHudModeI ??= UpStatic(hudModeManagerType, "i"); pIsPhysical ??= hudModeManagerType.GetProperty("IsPhysical3D", Any);
-            var mgr = FastRead.Object(fHudModeI, null) as Component;
-            return mgr && pIsPhysical?.GetValue(mgr, null) is bool b && b;
+            if (hudRetintAt > 0f && Time.time >= hudRetintAt)
+            {
+                hudRetintAt = 0f; ClearPhysicalWings();
+                foreach (var h in A55BHudExtras.Live) if (h.physical) h.taken = false;
+            }
+            for (int i = 0; i < A55BHudExtras.Live.Count; i++)
+            {
+                var h = A55BHudExtras.Live[i];
+                if (h.taken || !h.gauge || !h.gauge.gameObject.activeInHierarchy) continue;
+                if (!(Get(h.gauge, "wingAngleInterface") is Component wing) || !wing) continue;   // the game has not set it up yet
+                var mine = aircraft ? aircraft : cockpit ? Get(cockpit, "aircraft") as Component : null;
+                if (!mine || wing.gameObject != mine.gameObject) continue;   // another A-55B's
+                h.taken = true;
+                try { if (h.physical) physWings[h.gauge] = PatchPhysicalWing(h.gauge); else GaugeLive(h.gauge); }
+                catch (Exception e) { Debug.LogWarning("A55BScreens: no live wing sweep on the HUD: " + e.Message); }
+            }
+            wingFrameDue = physWings.Count > 0;
         }
 
-        // Every 0.5 s while the local pilot's screens run. Review fixes (2026-12-18): the scene scans (FindObjectsOfType) run only
-        // while a patch is still to be applied and the scans are armed (A55BScreens.ArmHudScans: at setup, on a HUD mode change, or
-        // when a patched target has gone); keeping the hidden apps off and giving back gauges that left this aircraft run always,
-        // on what was already found
-        static bool hudHideLogged;   // the "HUD app off" line: once a session
-        int hudModeSeen = -1;
-        readonly List<Component> physWingDrop = new List<Component>();
-        void PhysicalHud()
-        {
-            if (hiddenAppTypes == null)
-            {
-                hiddenAppTypes = HiddenApps.Select(n => Type.GetType(n + ", Assembly-CSharp")).Where(t => t != null).ToArray();
-                physWingGaugeType = Type.GetType("NuclearOption.PhysicalHUD.PhysicalWingAngleGauge, Assembly-CSharp");
-            }
-            bool physical = PhysicalMode();
-            // a HUD mode change switches the game's apps on and off: look again
-            int mode = physical ? 1 : 0;
-            if (hudModeSeen >= 0 && mode != hudModeSeen) ArmHudScans();
-            hudModeSeen = mode;
-            bool scanning = Time.time < hudScanUntil;
-            // the flare / jammer and weapon readouts: off while they show this aircraft
-            if (appsPending && scanning)
-            {
-                foreach (var t in hiddenAppTypes)
-                    foreach (var o in FindObjectsOfType(t))
-                    {
-                        if (!(o is Component app) || !app || !aircraft || !ReferenceEquals(Get(app, "aircraft"), aircraft) || !app.gameObject.activeSelf) continue;
-                        app.gameObject.SetActive(false);
-                        bool known = false; foreach (var h in hudHidden) if (h.app == app) { known = true; break; }
-                        if (known) continue;   // the game switched it back on (a HUD mode change): off again
-                        hudHidden.Add((app.gameObject, app, t.Namespace != "NuclearOption.PhysicalHUD"));
-                        if (!hudHideLogged) { hudHideLogged = true; Debug.Log("A55BScreens: HUD weapon and countermeasure apps off (the cockpit strip shows them)"); }
-                    }
-                if (hudHidden.Count >= hiddenAppTypes.Length / 2) appsPending = false;   // one app a type in this HUD mode (physical or legacy)
-            }
-            for (int i = hudHidden.Count - 1; i >= 0; i--)
-            {
-                var (go, app, legacy) = hudHidden[i];
-                if (!go || !app) { hudHidden.RemoveAt(i); continue; }
-                if (ReferenceEquals(Get(app, "aircraft"), aircraft) && aircraft) { if (go.activeSelf) go.SetActive(false); continue; }
-                if (!legacy || !physical) go.SetActive(true);
-                hudHidden.RemoveAt(i);
-            }
-            // the wing gauge
-            if (physWingGaugeType == null || !sweepBody || !sweepWing) return;
-            if (wingPending && scanning)
-                foreach (var o in FindObjectsOfType(physWingGaugeType))
-                {
-                    if (!(o is Component g) || !g || physWings.ContainsKey(g)) continue;
-                    if (!aircraft || !ReferenceEquals(Get(g, "aircraft"), aircraft)) continue;
-                    var pw = PatchPhysicalWing(g);
-                    physWings[g] = pw;   // null: tried and left as the game's (logged)
-                    wingPending = false;
-                }
-            physWingDrop.Clear();
-            foreach (var kv in physWings) if (!kv.Key || !ReferenceEquals(Get(kv.Key, "aircraft"), aircraft)) physWingDrop.Add(kv.Key);
-            foreach (var g in physWingDrop) { RestoreWing(physWings[g]); physWings.Remove(g); }
-            if (physWingDrop.Count > 0) ArmHudScans();   // the gauge went or shows another aircraft: look for this aircraft's again
-        }
-
-        static bool IsText(Component c) => c && c.GetComponents<Component>().Any(x => x && x.GetType().Name.Contains("TextMeshPro"));
+        internal static bool IsText(Component c) => c && c.GetComponents<Component>().Any(x => x && x.GetType().Name.Contains("TextMeshPro"));
 
         PhysWing PatchPhysicalWing(Component g)
         {
@@ -279,7 +219,6 @@ namespace A55BEvictor
             pw.labelColour = Getter<Color>(pw.label, "color"); pw.setMaxColour = Setter<Color>(pw.maxLabel, "color"); pw.labelSize = Getter<float>(pw.label, "fontSize"); pw.setMaxSize = Setter<float>(pw.maxLabel, "fontSize"); pw.maxSize = float.NaN;
             pw.textBoundsOf = Getter<Bounds>(pw.label, "textBounds");
             pw.tfr = MakeTfrLabel(pw.label);
-            Debug.Log("A55BScreens: physical HUD wing gauge is the A-55B's");
             return pw;
         }
 
@@ -395,7 +334,7 @@ namespace A55BEvictor
         {
             foreach (var pw in physWings.Values)
             {
-                if (pw == null || !pw.gauge || !pw.wing || pw.wingAngle == null) continue;
+                if (pw == null || !pw.gauge || !pw.gauge.gameObject.activeInHierarchy || !pw.wing || pw.wingAngle == null) continue;
                 float a = pw.wingAngle();
                 bool limited = pw.limit && pw.limit.Limited && pw.upperLimit != null;
                 float m = limited ? pw.upperLimit() : 0f;
@@ -524,13 +463,10 @@ namespace A55BEvictor
             foreach (var mesh in new[] { pw.wingMesh, pw.bodyMesh, pw.sectorMesh, pw.arcMesh, pw.redArcMesh, pw.pointerMesh, pw.tickMesh }) if (mesh) Destroy(mesh);
         }
 
-        void RestorePhysicalHud()
+        void ClearPhysicalWings()
         {
             foreach (var pw in physWings.Values) RestoreWing(pw);
             physWings.Clear();
-            bool physical = false; try { physical = PhysicalMode(); } catch { }
-            foreach (var (go, _, legacy) in hudHidden) if (go && (!legacy || !physical)) go.SetActive(true);
-            hudHidden.Clear();
         }
     }
 }

@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.0.2
+
+Requires Nuclear Option 0.35 and Blueprinter 2.2.0 or newer.
+
+Weapons
+- Works with Aryx's weapon pack: with the pack installed, 29 more loads appear on the pylons and in the bays, among them a rotary drum of 20 AGM-76 Atlatl, glide bombs, drop tanks and a flare pod. Nothing of the pack is included, and without it nothing changes
+- New Pave Spike targeting pod: a camera that turns to look at the target, in your skin's colour, with a new menu picture and text
+
+HUD
+- The A-55B now has a HUD of its own, set up as the game's own aircraft do it: the AB-4's wing sweep picture can no longer show in place of ours
+- The HUD fuel number waits for the real reading at spawn
+
+Looks
+- Exhaust: one row of petals with silver tips that stays pointed at full afterburner
+- Smoother front of the canopy frame
+- Evenly spaced fasteners on the cockpit walls
+
+Note
+- Skins made for 1.0.0 and 1.0.1 still fit
+
 ## 1.0.1
 
 Requires Nuclear Option 0.35 and Blueprinter 2.2.0 or newer.

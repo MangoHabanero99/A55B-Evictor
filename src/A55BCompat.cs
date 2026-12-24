@@ -650,7 +650,7 @@ namespace A55BEvictor
         // Loadout.mounts). The 0.34.6-built parameters arrive with it empty ("Could not set loadouts[1].weapons[...]"), so once the
         // encyclopedia holds the A-55B it is rebuilt from this table. One line per hardpoint set by its store's menu name
         // (WeaponMount.mountName); a set not listed starts empty. Keep in step with A55BBuilder.DefaultLoadoutStores.
-        const string JsonKey = "A55BEvictor_Local";
+        internal const string JsonKey = "A55BEvictor_Local";
         static readonly (string set, string store)[] DefaultLoadoutStores =
         {
             ("Forward Weapon Bay", "76mm Bay Cannon (120 rounds)"), ("Rear Weapon Bay", "PAB-125 x16"),
