@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.4
+
+Requires Nuclear Option 0.35 and Blueprinter 2.2.0 or newer.
+
+Fixed
+- Losing a wing or another section no longer drains all the fuel: only what was in the lost section goes. Damaged tanks still leak slowly, as on the game's own fighters
+
+New
+- Two A-55B loading screens, shown at random among the game's own. The aircraft stays in view on 16:9, 16:10 and ultrawide screens
+
+Note
+- Skins made for 1.0.0 and newer still fit
+
 ## 1.0.3
 
 Requires Nuclear Option 0.35 and Blueprinter 2.2.0 or newer.

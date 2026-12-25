@@ -54,6 +54,7 @@ namespace A55BEvictor
             new Job { name = "hit sounds and effects", run = A55BCompat.FillRenamedAssets },
             new Job { name = "stacked loads", run = A55BPackStacks.Make },
             new Job { name = "shaders of the screens' materials", run = A55BCompat.UseGameShaders },
+            new Job { name = "loading pictures' side", run = A55BLoadingSide.Put },
         };
         float nextCheck;
         void Update()
