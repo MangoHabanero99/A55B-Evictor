@@ -26,6 +26,13 @@ namespace A55BEvictor
         // The pilot has ejected: the game has taken its tac screen away and nothing feeds the screens any more. The pages stay as they were
         // last drawn, in the cockpit view only, until the aircraft goes (OnDestroy) or a new tac screen is set up (PagesSetup).
         bool lost;
+        // The game's own panels on our canvas outlive its tac screen: switched off, so none goes on reading the wreck (pilot, 2026-12-25: errors
+        // flooded the log while they stayed in the cockpit after ejecting; the log of that flight was gone, so the source is not proven)
+        void FreezeGameParts()
+        {
+            if (!canvasGo) return;
+            foreach (var b in canvasGo.GetComponentsInChildren<MonoBehaviour>(true)) if (b && b.GetType().Assembly.GetName().Name == "Assembly-CSharp") b.enabled = false;
+        }
         void LostFrame()
         {
             bool inCockpit = aircraft && A55BView.CockpitView(aircraft);

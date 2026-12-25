@@ -1,5 +1,34 @@
 # Changelog
 
+## 1.0.3
+
+Requires Nuclear Option 0.35 and Blueprinter 2.2.0 or newer.
+
+Weapons
+- The AGM-68 x8 moved from the combined bay to the forward bay, which leaves the rear bay free for another load
+- Rotary launchers in the combined bay are held at both bay walls, with a bearing at each end
+- With Aryx's weapon pack installed: AGM-76 x10 and AGM-27 x12 in the forward bay (were 8 and 6), AGM-76 x6 and AGM-27 x6 in the rear bay
+
+Balance
+- The engines burn slightly less fuel: 4.0 kg/s at full dry power and 10.0 kg/s in full afterburner, both engines together (were 4.22 and 10.44)
+
+Looks
+- The rear hatch of the canopy sits flush with the frame around it
+- The canopy frame is shaded as one smooth piece: no more dark wedge beside the rear end of the glass
+
+Fixed
+- After ejecting: errors flooding the log when you stayed in the cockpit view until the escape capsule was removed; the camera now leaves the capsule first
+- After ejecting: the target camera's picture staying on the screen
+- After ejecting: the landing gear lever moving by itself
+- Engine fire warnings use the voices for the left and right engine
+
+Under the hood
+- Terrain following and the AI's low flight run in the aircraft's own flight control code; the mod no longer patches the game
+- The cockpit screens have a setup of their own instead of the AB-4's
+
+Note
+- Skins made for 1.0.0 and newer still fit
+
 ## 1.0.2
 
 Requires Nuclear Option 0.35 and Blueprinter 2.2.0 or newer.

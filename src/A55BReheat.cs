@@ -111,7 +111,7 @@ namespace A55BEvictor
                 levelSun = levelInfoType?.GetField("sun", Any);
             }
             if (levelSun == null) return false;
-            if (!levelInfo && Time.time >= levelClock) { levelClock = Time.time + 2f; levelInfo = FindObjectOfType(levelInfoType); }
+            if (!levelInfo && Time.time >= levelClock) { levelClock = Time.time + 2f; levelInfo = A55BCompat.Single(levelInfoType); }
             var sun = levelInfo ? levelSun.GetValue(levelInfo) as Light : null;
             if (!sun) return false;
             elevation = Mathf.Asin(Mathf.Clamp(-sun.transform.forward.y, -1f, 1f)) * Mathf.Rad2Deg;

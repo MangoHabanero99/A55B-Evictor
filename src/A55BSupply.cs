@@ -16,7 +16,7 @@ namespace A55BEvictor
 {
     internal static class A55BSupply
     {
-        const string Ours = "A55BEvictor_Local", Theirs = "SFB-81";      // jsonKey; the definition's code
+        const string Ours = "A55BEvictor_Local", Theirs = "Darkreach";      // jsonKeys; the SFB-81's is Darkreach
         const BindingFlags Any = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
         // an error while a mission loads or ends must not part the stocks for good (2026-12-21: the SB-3 lost its pool with the A-19 that way): it
         // is tried again after RetrySeconds, and given up only after MostFailures in a row
@@ -86,7 +86,7 @@ namespace A55BEvictor
                 {
                     if (Time.unscaledTime < nextLook) return;
                     nextLook = Time.unscaledTime + 2f;      // (the pools stay: begun again on equal counts, they would add the two up)
-                    types[0] = A55BCompat.AircraftBy("jsonKey", Ours); types[1] = A55BCompat.AircraftBy("code", Theirs);
+                    types[0] = A55BCompat.AircraftBy("jsonKey", Ours); types[1] = A55BCompat.AircraftBy("jsonKey", Theirs);
                     if (!types[0] || !types[1]) return;      // the aircraft are not loaded yet
                 }
                 foreach (var hq in factions())

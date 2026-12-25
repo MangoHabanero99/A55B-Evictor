@@ -3,12 +3,11 @@
 // BootHandler on the tac screen holds the ignition off at a landed cockpit spawn, shows the title and "> WAITING FOR THROTTLE
 // INPUT", and on the first throttle input turns the ignition on, types the boot text over the stock boot time, starts the HUD at the
 // {hud_start} line, then pulses each boot screen on and lets target selection resume (BootHandler.IsBooting).
-// The A-55B differs from the SB-3 in one way: its tac screen is the AB-4's stock prefab (Cockpit.tacScreenUIPrefab), which we
-// do not own, and A55BScreens draws every face from a canvas of its own. So the boot is set up at runtime by A55BScreens when the
-// game spawns the tac screen (A55BScreens.BootSetup): the AB-4 screen's own BootHandler is taken over if it has one, otherwise one
-// is added (with a TacScreenAudioSource if none is registered); its title, text, title bar and video image are ours, over the
-// centre face; its boot screens are our five faces; its sequence is built from BootLines below (the AB-4's sounds and video are
-// kept when it has them: stock assets used at runtime, nothing shipped).
+// The A-55B's tac screen is our own copy of the AB-4's (editor A55BTacScreen; from before 0.35, so without a BootHandler), and
+// A55BScreens draws every face from a canvas of its own. So the boot is set up at runtime when the game spawns the tac screen
+// (A55BScreens.BootSetup): a BootHandler is added (with a TacScreenAudioSource if none is registered); its title, text, title bar and
+// video image are ours, over the centre face; its boot screens are our five faces; its sequence is built from BootLines below. The
+// times and sounds are read from the AB-4's own handler (stock assets used at runtime, nothing shipped).
 // The cockpit follows the boot through Phase (A55BCockpit's lamps): cold and dark, a 1 s lamp test at ignition, then normal.
 // Boot text: one line per element, (type 0 INSTANTANEOUS / 1 LINE_BY_LINE, weight, text); the weights share the stock boot time. The game
 // fills {platform_name} {player_name} {map_name} {faction} {hardpoint_status} {radar_status} {designator_status} {jammer_status}

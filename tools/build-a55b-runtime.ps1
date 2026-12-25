@@ -18,7 +18,7 @@ if ($LASTEXITCODE -ne 0) { throw "editor build failed ($LASTEXITCODE)" }
 Copy-Item (Join-Path $tmp "A55BEvictor.Runtime.dll") (Join-Path $editorDir "A55BEvictor.Runtime.dll") -Force
 $bepinex = Join-Path $root "Unity\Blueprinter-Editor\Assets\Plugins\BepInEx (reference only)\BepInEx.dll"
 $unityEngine = "C:\Program Files (x86)\Steam\steamapps\common\Nuclear Option\NuclearOption_Data\Managed\UnityEngine.dll"   # BepInEx's MonoBehaviour base
-$harmony = "C:\Program Files (x86)\Steam\steamapps\common\Nuclear Option\BepInEx\core\0Harmony.dll"   # HarmonyX, part of BepInEx: A55BTfrPatch.cs (never shipped)
+$gameCode = "C:\Program Files (x86)\Steam\steamapps\common\Nuclear Option\NuclearOption_Data\Managed\Assembly-CSharp.dll"   # the game itself: A55BControlsFilter.cs (never shipped)
 # local-only.txt (one source file name per line, # comments): features kept out of the game copy (pilot, 2026-12-17: "remove the
 # napalm from the build"). The editor copy keeps them, so the builder can still build their stashed assets; the game copy is
 # checked to hold none of their types.
@@ -39,7 +39,7 @@ Set-Content $info -Encoding ascii -Value ("[assembly: System.Reflection.Assembly
   "namespace A55BEvictor { static class ReleaseInfo { public const string Version = `"$version`"; } }")
 $credits = Join-Path $PSScriptRoot "CREDITS.txt"
 if (-not (Test-Path $credits)) { throw "CREDITS.txt missing" }
-& $build -Source ($gameSrc + $info) -Out (Join-Path $gameDir "A55BEvictor.Runtime.dll") -Define A55B_RELEASE -Reference $bepinex, $unityEngine, $harmony -Resource "$credits,CREDITS.txt"
+& $build -Source ($gameSrc + $info) -Out (Join-Path $gameDir "A55BEvictor.Runtime.dll") -Define A55B_RELEASE -Reference $bepinex, $unityEngine, $gameCode -Resource "$credits,CREDITS.txt"
 if ($LASTEXITCODE -ne 0) { throw "game build failed ($LASTEXITCODE)" }
 if ($localOnly.Count) {
   $names = [System.Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes((Join-Path $gameDir "A55BEvictor.Runtime.dll")))

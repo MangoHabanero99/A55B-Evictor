@@ -8,7 +8,7 @@
 // you press M" ... "a version of it [the A-55B outline] for the damage panel, and each part that takes damage should be reflect".
 //
 // Everything is drawn into one texture of ours (a canvas of ours, its own camera), one region per face; the faces show their region.
-// The game's own widgets are moved into it from its TacScreen (the AB-4's, spawned by the game's Cockpit for the local pilot):
+// The game's own widgets are moved into it from its TacScreen (our copy of the AB-4's, spawned by the game's Cockpit for the local pilot):
 //   centre:  the game's radar circle (MainPanel/centerArea/Radar, moved whole, so the game keeps drawing contacts on it), fitted to
 //            the face's height; the game's target / landing camera windows over it while the game shows them, the whole picture
 //            at its own shape (cameraCrop 0) or filling the face and cropped at the sides (1)
@@ -170,7 +170,7 @@ namespace A55BEvictor
                 catch (Exception e) { hiderFailed = true; ownHider?.Dispose(); Debug.LogWarning("A55BScreens: own airframe stays in the targeting camera: " + e.Message); }
             // the game takes its tac screen away once the pilot has ejected (and with the aircraft): the screens keep their last picture
             // (pilot, 2026-12-22: "When I eject, the cockpit switches back to the default look": the pages went and the old look under them showed)
-            if (!tacCam || !ourRT) { if (!ourRT) PagesOff(); ready = false; lost = true; LostFrame(); return; }
+            if (!tacCam || !ourRT) { if (!ourRT) PagesOff(); ready = false; lost = true; CameraOff(); FreezeGameParts(); LostFrame(); return; }
             if (ourRT.width != ScreensTextureSize()) ResizeScreensTexture();
             // pilot, 2026-12-18: "All screen except the flare/weapon screen at the top should be affected if the nose breaks off or is
             // severly damaged like in stock": once the nose has failed the four big screens keep the blue screen (Break) and the strip
@@ -183,6 +183,7 @@ namespace A55BEvictor
             }
             Show(stripFace, ourRT, Uv(rStrip));
             if (Time.time >= nextBootSound) { nextBootSound = Time.time + .5f; KeepBootSound(); }
+            if (tgtCam && !tgtControl) CameraOff();
             bool tgt = !broken && camWindow && camWindow.activeInHierarchy, land = !broken && landWindow && landWindow.activeInHierarchy;
             if ((tgt || land) && !camTexFailed) try { CameraTexture(); } catch (Exception e) { camTexFailed = true; Debug.LogWarning("A55BScreens: target camera keeps the game's texture: " + e.Message); }
             if (tgt) FitCameraWindow(camWindow);
@@ -397,14 +398,15 @@ namespace A55BEvictor
             var handler = tac.GetComponentInChildren(tBoot, true);
             bool took = handler, started = handler && Get(handler, "processedBootSequence") != null;
             var oldObjects = handler ? Get(handler, "bootObjects") as IList : null;
-            var oldSeq = handler ? Get(handler, "bootSequence") as ScriptableObject : null;
+            var stock = handler ? handler : A55BCompat.DonorScreen(aircraft, cockpit, tBoot);   // whose times and sounds the boot takes
+            var oldSeq = stock ? Get(stock, "bootSequence") as ScriptableObject : null;
             var oldPlayer = handler ? Get(handler, "bootVideoPlayer") as Component : null;
             var oldImage = handler ? Get(handler, "bootVideoImage") as Component : null;
             // pilot, 2026-12-17: "just make the boot sequence match the time length that stock planes do": the text and video times
             // are the stock tac screen's own (the AB-4's handler, read before it is replaced), else the game's defaults (0.35 IL,
             // BootHandler..ctor: 7 s text, 5 s video)
-            bootTextSeconds = handler && Get(handler, "bootSequenceTime") is float st && st > 0f ? st : A55BBoot.StockTextSeconds;
-            bootVideoSeconds = handler && Get(handler, "bootVideoTime") is float sv && sv > 0f ? sv : A55BBoot.StockVideoSeconds;
+            bootTextSeconds = stock && Get(stock, "bootSequenceTime") is float st && st > 0f ? st : A55BBoot.StockTextSeconds;
+            bootVideoSeconds = stock && Get(stock, "bootVideoTime") is float sv && sv > 0f ? sv : A55BBoot.StockVideoSeconds;
 
 
             // the boot UI, last so it draws over everything: an opaque black bar over the centre face (hidden by the handler at the
@@ -909,13 +911,24 @@ namespace A55BEvictor
             }
             Debug.LogWarning($"A55BScreens: {camTexErrors} render errors with the target camera at the face's shape; back to the game's texture (picture cropped at the sides).");
         }
+        // pilot, 2026-12-25: "when i eject with a target selected, the camera stays on". Ejecting destroys the game's TargetCam, which
+        // neither stops its camera nor closes its window, and the window is on our canvas: it outlived the game's tac screen
+        Component tgtControl;
+        void CameraOff()
+        {
+            if (tgtCam) tgtCam.enabled = false;
+            if (tgtUiCam) tgtUiCam.enabled = false;
+            if (camWindow) camWindow.SetActive(false);
+            if (landWindow) landWindow.SetActive(false);
+            if (camBackdrop) camBackdrop.gameObject.SetActive(false);
+        }
         void CameraTexture()
         {
             if (camTexWatching && camTexErrors >= CamTexFailErrors) { CamTexBack(); return; }
             if (!tgtCam)
             {
                 var tc = aircraft ? Get(aircraft, "targetCam") as Component : null;
-                tgtCam = tc ? Get(tc, "cam") as Camera : null; tgtUiCam = tc ? Get(tc, "UICam") as Camera : null;
+                tgtControl = tc; tgtCam = tc ? Get(tc, "cam") as Camera : null; tgtUiCam = tc ? Get(tc, "UICam") as Camera : null;
                 if (!tgtCam) return;
             }
             if (!camTex)
@@ -1514,17 +1527,12 @@ namespace A55BEvictor
         float nextHeatText, nextNozzleScan; int heatShown = int.MinValue; Action<float> setCircleFill; Action<Color> setCircleColour; Func<float>[] irMaxOf;
         float EngineHeat()
         {
-            // the aircraft's own nozzles by the game's JetNozzle.aircraft (2026-12-13, pilot: "HEAT indicator in the cabin still not
-            // working": a search under the root found none, as the A-55B's sections leave the root at spawn); looked for again every
-            // 2 s until found
+            // the game's own list of the aircraft's nozzles (Aircraft.nozzles): a search under the root finds none, as the sections leave
+            // it at spawn (2026-12-13). Looked for again every 2 s until filled
             if ((jetNozzles == null || jetNozzles.Length == 0) && Time.time >= nextNozzleScan)
             {
                 nextNozzleScan = Time.time + 2f;
-                var list = new List<Component>(); var t = Type.GetType("JetNozzle, Assembly-CSharp");
-                if (t != null && aircraft)
-                    foreach (var o in UnityEngine.Object.FindObjectsOfType(t))
-                        if (o is Component c && ReferenceEquals(Get(c, "aircraft"), aircraft)) list.Add(c);
-                jetNozzles = list.ToArray();
+                jetNozzles = aircraft && Get(aircraft, "nozzles") is Component[] all ? Array.FindAll(all, c => c) : new Component[0];
                 // each nozzle's GetIRMax as a delegate, made once (it was Invoked, boxed, every frame)
                 irMaxOf = new Func<float>[jetNozzles.Length];
                 for (int i = 0; i < jetNozzles.Length; i++)

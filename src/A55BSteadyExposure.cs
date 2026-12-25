@@ -64,7 +64,7 @@ namespace A55BEvictor
             if (!camera || !level)
             {
                 if (Time.unscaledTime < nextFind) return false;
-                nextFind = Time.unscaledTime + 1f; camera = UnityEngine.Object.FindObjectOfType(tCamera); level = UnityEngine.Object.FindObjectOfType(tLevel);
+                nextFind = Time.unscaledTime + 1f; camera = A55BCompat.Single(tCamera); level = A55BCompat.Single(tLevel);
                 if (level) ambient = (Func<float>)Delegate.CreateDelegate(typeof(Func<float>), level, mAmbient);
             }
             return camera && level && ambient != null;

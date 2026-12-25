@@ -103,7 +103,7 @@ namespace A55BEvictor
         // Canopy's openAmount and this component opened the glass on the flying capsule. So once the capsule has launched the canopy
         // stays shut (the parked rule too). A ground egress (landed: no capsule, the game opens the canopy) is unchanged.
         Component capsule; FieldInfo fLaunched;
-        bool CapsuleLaunched => capsule && fLaunched != null && FastRead.Bool(fLaunched, capsule);
+        internal bool CapsuleLaunched => capsule && fLaunched != null && FastRead.Bool(fLaunched, capsule);
         public float Amount => CapsuleLaunched ? 0f : Mathf.Max(parked, canopy && fOpen != null ? Mathf.Clamp01(FastRead.Float(fOpen, canopy)) : 0f);
 
         public void PoseAt(float frame)

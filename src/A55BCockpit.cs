@@ -329,6 +329,18 @@ namespace A55BEvictor
             return (float)DateTime.UtcNow.TimeOfDay.TotalHours;
         }
 
+        // pilot, 2026-12-25: "landing gear lever twitches up and down when i eject": a leg broken off tumbles, and its turn read as its
+        // fold. Only whole legs count; with none left, or once the capsule has gone, the lever stays where it was
+        A55BCanopy hood; float leverDown = 1f;
+        float GearLever()
+        {
+            if (!hood) hood = GetComponent<A55BCanopy>();
+            if (!gear || hood && hood.CapsuleLaunched) return leverDown;
+            float f = 0; int n = 0;
+            for (int i = 0; i < gear.foldDriver.Length; i++) if (!gear.Broken(i)) { f += gear.Fold(i); n++; }
+            return n == 0 ? leverDown : leverDown = 1f - f / n;
+        }
+
         public float Value(int source)
         {
             switch (source)
@@ -348,7 +360,7 @@ namespace A55BEvictor
                 // degrees from spread: the rotator's own angle (A55BSweepLimit caps maxAngle with wing stores, so the swing amount, a
                 // share of the capped range, no longer says how far the wing is swept)
                 case Sweep: return SweepDegrees();
-                case GearDown: { if (!gear || gear.foldDriver.Length == 0) return 1f; float f = 0; int n = 0; for (int i = 0; i < gear.foldDriver.Length; i++) if (gear.foldDriver[i]) { f += gear.Fold(i); n++; } return n == 0 ? 1f : 1f - f / n; }
+                case GearDown: return GearLever();
                 case Yaw: return Input(fYaw);
                 case BrakeL: case BrakeR: return Mathf.Clamp01(Input(fBrake));
             }
@@ -446,30 +458,20 @@ namespace A55BEvictor
         // Pilot, 2026-12-21: dim the warm floods in daylight so direct sun & canopy-frame shadows dominate (full brightness at night).
         const LightRenderMode FloodRenderMode = LightRenderMode.ForcePixel;
         const float FloodDayIntensity = .05f, FloodNightIntensity = .30f, SunDayElev = 8f, SunNightElev = -4f;
-        static bool sunLookupDone; static FieldInfo fLevelSun; static Type tLevelInfo; UnityEngine.Object levelInfoObj;
-        float floodClock = -1f, levelClock = -1f;
+        static FieldInfo fLevelSun;
+        float floodClock = -1f;
 
         void UpdateFloodDayNight()
         {
             if (cabinFloods == null || cabinFloods.Length == 0 || Time.time < floodClock) return;
             floodClock = Time.time + .5f;
             float darkness = 0f;
-            if (!sunLookupDone)
+            if (fLevelSun == null) fLevelSun = fTimeOfDay?.DeclaringType.GetField("sun", Any);
+            var sun = fLevelSun != null && LevelInfo() is object level ? fLevelSun.GetValue(level) as Light : null;
+            if (sun)
             {
-                sunLookupDone = true;
-                var asm = aircraft ? aircraft.GetType().Assembly : null;
-                tLevelInfo = asm?.GetType("LevelInfo", false);
-                fLevelSun = tLevelInfo?.GetField("sun", Any);
-            }
-            if (fLevelSun != null)
-            {
-                if (!levelInfoObj && Time.time >= levelClock) { levelClock = Time.time + 2f; levelInfoObj = FindObjectOfType(tLevelInfo); }
-                var sun = levelInfoObj ? fLevelSun.GetValue(levelInfoObj) as Light : null;
-                if (sun)
-                {
-                    float elev = Mathf.Asin(Mathf.Clamp(-sun.transform.forward.y, -1f, 1f)) * Mathf.Rad2Deg;
-                    darkness = Mathf.Clamp01(Mathf.InverseLerp(SunDayElev, SunNightElev, elev));
-                }
+                float elev = Mathf.Asin(Mathf.Clamp(-sun.transform.forward.y, -1f, 1f)) * Mathf.Rad2Deg;
+                darkness = Mathf.Clamp01(Mathf.InverseLerp(SunDayElev, SunNightElev, elev));
             }
             float intensity = Mathf.Lerp(FloodDayIntensity, FloodNightIntensity, darkness);
             foreach (var l in cabinFloods) if (l) l.intensity = intensity;
@@ -509,16 +511,18 @@ namespace A55BEvictor
             lastVelocity = v; lastFixed = Time.fixedTime;
         }
 
+        bool stopped;      // an instrument could not read the aircraft (a wreck): they stay as they are, one line in the log
+        void Stop(Exception e) { stopped = true; if (rwrSource) rwrSource.Stop(); Debug.LogWarning("A55BCockpit: instruments stopped: " + e.Message); }
         void LateUpdate()
         {
             if (!bound) Bind();
-            if (aircraft) { RwrLocks(); RwrTone(); }
+            if (aircraft && !stopped) try { RwrLocks(); RwrTone(); } catch (Exception e) { Stop(e); }
             bool inCockpit = aircraft && A55BView.CockpitView(aircraft);
             if (inCockpit != viewed) { viewed = inCockpit; SetCockpitOnly(inCockpit); }
             if (inCockpit)
             {
                 var e = transform.eulerAngles;   // the aircraft's attitude: nose up +, right wing down +
-                Apply(Value, Lit, -Mathf.DeltaAngle(0f, e.x), -Mathf.DeltaAngle(0f, e.z));
+                if (!stopped) try { Apply(Value, Lit, -Mathf.DeltaAngle(0f, e.x), -Mathf.DeltaAngle(0f, e.z)); } catch (Exception x) { Stop(x); }
                 UpdateFloodDayNight();
             }
             KeepCockpitNearClip(inCockpit);
@@ -705,19 +709,16 @@ namespace A55BEvictor
 
         int themeSeen; Component[] readoutText; int[] readoutShown; PropertyInfo pText;
         const float ReadoutUnits = 100f;
-        // the readouts' texts: the game's TextMeshPro (3D) in its own font, auto-sized to each window, centred
+        // the readouts' texts: the game's TextMeshPro (3D) in the font of the tac screen's clock, auto-sized to each window, centred
         void MakeReadouts()
         {
             readoutText = new Component[readout.Length]; readoutShown = new int[readout.Length];
             for (int i = 0; i < readoutShown.Length; i++) readoutShown[i] = int.MinValue;
-            var tmp = Type.GetType("TMPro.TextMeshPro, Unity.TextMeshPro"); var fontType = Type.GetType("TMPro.TMP_FontAsset, Unity.TextMeshPro");
+            var tmp = Type.GetType("TMPro.TextMeshPro, Unity.TextMeshPro");
             if (tmp == null) { Debug.LogWarning("A55BCockpit: no TextMeshPro, the dial readouts stay empty"); return; }
             pText = tmp.GetProperty("text");
-            UnityEngine.Object font = null;
-            var textBase = Type.GetType("TMPro.TMP_Text, Unity.TextMeshPro");
-            if (textBase != null)
-                foreach (var t in Resources.FindObjectsOfTypeAll(textBase)) { if (textBase.GetProperty("font")?.GetValue(t, null) is UnityEngine.Object fo && fo) { font = fo; break; } }
-            if (!font && fontType != null) foreach (var fo in Resources.FindObjectsOfTypeAll(fontType)) { font = fo; break; }
+            object Of(object o, string field) => o == null ? null : A55BCompat.Fld(o.GetType(), field)?.GetValue(o);
+            var clock = Of(Of(GetComponent<A55BScreens>()?.cockpit, "tacScreen"), "timeDisplay"); var font = clock?.GetType().GetProperty("font")?.GetValue(clock, null) as UnityEngine.Object;   // none: TextMeshPro's own
             for (int i = 0; i < readout.Length; i++)
             {
                 if (!readout[i]) continue;

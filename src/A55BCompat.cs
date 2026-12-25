@@ -177,6 +177,13 @@ namespace A55BEvictor
         }
         static bool donorSearched; static Component donorAircraft, donorJet; static Type donorEngine;
 
+        // a component of the donor's tac screen, only read: ours is a copy from before the game had its boot-up
+        internal static Component DonorScreen(Component aircraft, Component cockpit, Type part)
+        {
+            var donor = FindDonor(aircraft, donorEngine, out _); var its = donor ? donor.GetComponentInChildren(cockpit.GetType(), true) : null;
+            var screen = its ? Get<GameObject>(its, "tacScreenUIPrefab") : null; return screen ? screen.GetComponentInChildren(part, true) : null;
+        }
+
         // a stock aircraft whose prefab carries the 0.35 sources; same engine type first, the AB-4 before the others
         static Component FindDonor(Component aircraft, Type engineType, out Component jet)
         {
@@ -196,7 +203,7 @@ namespace A55BEvictor
                 if (!donor || !Get<AudioSource>(donor, "turbineAirAudio")) continue;
                 var engines = Engines(donor);
                 if (engines.Length == 0 || !Get<AudioSource>(engines[0], "turbineSpoolAudio")) continue;
-                int score = (engineType != null && engines[0].GetType() == engineType ? 2 : 0) + (Get<string>(definition, "code") == "AB-4" ? 1 : 0);
+                int score = (engineType != null && engines[0].GetType() == engineType ? 2 : 0) + (key == Donor ? 1 : 0);
                 if (score > bestScore) { best = donor; bestJet = engines[0]; bestScore = score; }
             }
             donorSearched = true; donorEngine = engineType; donorAircraft = best; donorJet = bestJet;
@@ -321,9 +328,12 @@ namespace A55BEvictor
         // was not preloaded by menu" while its instance is still null (the plugin's poll starts before the menu). The loader's
         // `instance` field is read instead: null until the menu has loaded it, no error. The property is used only if the game
         // ever drops the loader.
+        internal const string Donor = "FastBomber1";   // the AB-4 by its key: the name players see can change
         const BindingFlags AnyStatic = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
+        /// <summary>The game's one object of a type that is a scene singleton (its static `i`), or null.</summary>
+        internal static UnityEngine.Object Single(Type type) => type?.BaseType?.GetField("i", AnyStatic)?.GetValue(null) as UnityEngine.Object;
         static bool encyclopediaLooked; static FieldInfo fLoader, fLoaderInstance; static PropertyInfo pEncyclopedia;
-        static object EncyclopediaInstance()
+        internal static object EncyclopediaInstance()
         {
             if (!encyclopediaLooked)
             {
@@ -365,7 +375,7 @@ namespace A55BEvictor
                 var prefab = Get<GameObject>(definition, "unitPrefab");
                 var key = Get<string>(definition, "jsonKey") ?? "";
                 if (!prefab || key.IndexOf("A55B", StringComparison.OrdinalIgnoreCase) >= 0 || key.IndexOf("Buccaneer", StringComparison.OrdinalIgnoreCase) >= 0) continue;
-                if (Get<string>(definition, "code") == "AB-4") res.Insert(0, prefab); else res.Add(prefab);
+                if (key == Donor) res.Insert(0, prefab); else res.Add(prefab);
             }
             return stockPrefabs = res;
         }
@@ -416,35 +426,17 @@ namespace A55BEvictor
         /// <summary>Gives the A-55B's parameters the AB-4's physical HUD extras when it has none; true when there is nothing left to do.</summary>
         public static bool FillPhysicalHudExtras()
         {
-            var list = Get<IEnumerable>(EncyclopediaInstance(), "aircraft");
-            if (list == null) return false;
-            UnityEngine.Object ours = null, donor = null;
-            foreach (var definition in list)
-            {
-                var parameters = Get<UnityEngine.Object>(definition, "aircraftParameters");
-                if (Get<string>(definition, "jsonKey") == JsonKey) ours = parameters;
-                else if (Get<string>(definition, "code") == "AB-4") donor = parameters;
-            }
-            if (!ours) return false;
+            var ours = Get<UnityEngine.Object>(AircraftBy("jsonKey", JsonKey), "aircraftParameters"); if (!ours) return false;
             if (ours == hudExtrasDoneFor) return true;
             var field = Fld(ours.GetType(), "physicalHUDExtras");
-            if (field == null) { hudExtrasDoneFor = ours; return true; }                        // 0.34.6: no physical HUD
-            var own = field.GetValue(ours) as GameObject;
-            if (own) { hudExtrasDoneFor = ours; return true; }                                  // the bundle carries its own
-            if (!donor) return false;
-            var extras = field.GetValue(donor) as GameObject; string source = "the AB-4's";
-            if (!extras)
+            if (field != null && !(field.GetValue(ours) as GameObject))   // neither 0.34.6 nor carried by the bundle
             {
-                var name = Get<string>(donor, "aircraftName") ?? "FastBomber1";
-                extras = Resources.Load<GameObject>(name + "_PhysicalHUDExtras");
-                if (!extras) extras = Resources.Load<GameObject>("PhysicalHUDExtras/" + name + "_PhysicalHUDExtras");
-                source = "Resources " + name;
+                var donor = Get<UnityEngine.Object>(AircraftBy("jsonKey", Donor), "aircraftParameters"); if (!donor) return false;
+                var extras = field.GetValue(donor) as GameObject; if (extras) field.SetValue(ours, extras);
+                Debug.Log(extras ? $"A-55B 0.35 physical HUD: the AB-4's extras ({extras.name}); the boot hides the HUD and starts it at the HUD line"
+                                 : "A-55B 0.35 physical HUD: no stock extras found, the boot cannot start the physical HUD");
             }
-            hudExtrasDoneFor = ours;
-            if (!extras) { Debug.Log("A-55B 0.35 physical HUD: no stock extras found, the boot cannot start the physical HUD"); return true; }
-            field.SetValue(ours, extras);
-            Debug.Log($"A-55B 0.35 physical HUD: {source} extras ({extras.name}); the boot hides the HUD and starts it at the HUD line");
-            return true;
+            hudExtrasDoneFor = ours; return true;
         }
 
         // ---- cockpit warning lights (0.35) ----
@@ -550,20 +542,6 @@ namespace A55BEvictor
             var keywords = m.shaderKeywords; int queue = m.rawRenderQueue; var glow = m.globalIlluminationFlags; bool instancing = m.enableInstancing, both = m.doubleSidedGI;
             m.shader = game; m.shaderKeywords = keywords; m.renderQueue = queue; m.globalIlluminationFlags = glow; m.enableInstancing = instancing; m.doubleSidedGI = both;
         }
-        // ---- the empty first option ----
-        // Every stock hardpoint set's weaponOptions begins with an empty entry, and the game counts on it: a saved mission's loadout is looked
-        // up from the second entry on (SavedWeaponMount.GetWeaponMount: "Could not find ... in HardpointSet" for our first ones, found
-        // by another way after that), and the mission editor takes the second as a set's default. Ours began with a weapon (last code
-        // check, 2026-12-21). On the prefab, once Blueprinter has filled its lists.
-        /// <summary>True when nothing is left to do.</summary>
-        public static bool AddEmptyOptions()
-        {
-            var ours = Get<GameObject>(AircraftBy("jsonKey", JsonKey), "unitPrefab"); if (!ours) return false;
-            var type = Type.GetType("WeaponManager, Assembly-CSharp", true); var manager = ours.GetComponentInChildren(type, true);
-            if (!manager || !(Fld(type, "hardpointSets")?.GetValue(manager) is IEnumerable sets)) throw new Exception("no hardpoint sets");
-            foreach (var set in sets) if (Get<IList>(set, "weaponOptions") is IList options && options.Count > 0 && options[0] is UnityEngine.Object first && first) options.Insert(0, null);
-            return true;
-        }
         // ---- canopy glass textures (0.35) ----
         // Blueprinter patches stock textures by name; 0.35 has no "canopyGrime" or "scratches_detail" ("Patch ... unresolved"), so
         // our copies of the AB-4's glass (A55B Canopy Glass Gold / Inner) load with those slots empty and draw milky white.
@@ -644,33 +622,18 @@ namespace A55BEvictor
             name.IndexOf('/') >= 0 ? string.Equals(shader.name, name, StringComparison.OrdinalIgnoreCase)
                                    : shader.name.IndexOf(name, StringComparison.OrdinalIgnoreCase) >= 0;
 
-        // ---- default loadout (0.35) ----
-        // 0.34.6 AircraftParameters.loadouts[1] (Loadout.weapons, one WeaponMount per hardpoint set) was the default; 0.35 has one
-        // AircraftParameters.DefaultPlayerLoadout (Loadout._mounts, InspectorMount { WeaponMount, CargoLoad }, read through
-        // Loadout.mounts). The 0.34.6-built parameters arrive with it empty ("Could not set loadouts[1].weapons[...]"), so once the
-        // encyclopedia holds the A-55B it is rebuilt from this table. One line per hardpoint set by its store's menu name
-        // (WeaponMount.mountName); a set not listed starts empty. Keep in step with A55BBuilder.DefaultLoadoutStores.
         internal const string JsonKey = "A55BEvictor_Local";
-        static readonly (string set, string store)[] DefaultLoadoutStores =
-        {
-            ("Forward Weapon Bay", "76mm Bay Cannon (120 rounds)"), ("Rear Weapon Bay", "PAB-125 x16"),
-            ("Glove Pylons", "GPO-500 x3"), ("Inner Wing Pylons", "GPO-500 x3"), ("Middle Wing Pylons", "Tusko-B (HE)"),
-            ("Outer Left Wing Pylon", "AAM-29 Scythe"), ("Outer Right Wing Pylon", "AAM-29 Scythe"),
-            ("Heater Bays", "IRM-S1 x2"),
-        };
-        static UnityEngine.Object loadoutDoneFor;
-
-        /// <summary>Fills the A-55B's DefaultPlayerLoadout once its definition is in the encyclopedia; true when there is nothing left to do.</summary>
         // ---- mount names (pilot, 2026-12-18: the 2 x 25mm bay guns read "2 x 25mm Bay Rotary Cannon (3000 rounds) (1500 rounds)";
         // "it should just say (3000 rounds)") ----
         // 0.35 IL: Encyclopedia.AfterLoad -> WeaponMount.Initialize sets a gun mount's mountName to "{weaponName} ({ammo} rounds)", ammo
         // being the FIRST Gun's GetFullAmmo (one gun's 1500 of the pair). A mount of ours whose weapon name already states its rounds
         // shows that name alone. Once per encyclopedia (AfterLoad runs once per load).
         static object mountsNamedFor;
-        static void FixMountNames(object instance)
+        /// <summary>True when nothing is left to do.</summary>
+        public static bool FixMountNames()
         {
-            if (instance == null || ReferenceEquals(instance, mountsNamedFor)) return;
-            var list = Get<IEnumerable>(instance, "weaponMounts"); if (list == null) return;
+            var instance = EncyclopediaInstance(); if (instance != null && ReferenceEquals(instance, mountsNamedFor)) return true;
+            var list = Get<IEnumerable>(instance, "weaponMounts"); if (list == null) return false;
             FieldInfo fName = null; int fixedCount = 0, ours = 0;
             foreach (var mount in list)
             {
@@ -681,75 +644,10 @@ namespace A55BEvictor
                 fName = fName ?? Fld(mount.GetType(), "mountName");
                 if (fName != null && (string)fName.GetValue(mount) != wn) { fName.SetValue(mount, wn); fixedCount++; }
             }
-            if (ours > 0) mountsNamedFor = instance;   // not before Blueprinter has added our mounts
+            if (ours == 0) return false;   // Blueprinter has not added our mounts yet
+            mountsNamedFor = instance;
             if (fixedCount > 0) Debug.Log("A-55B mount names: " + fixedCount + " named by their weapon name alone.");
-        }
-
-        public static bool ApplyDefaultLoadout()
-        {
-            FixMountNames(EncyclopediaInstance());
-            var list = Get<IEnumerable>(EncyclopediaInstance(), "aircraft");
-            if (list == null) return false;
-            foreach (var definition in list)
-            {
-                if (Get<string>(definition, "jsonKey") != JsonKey) continue;
-                var parameters = Get<UnityEngine.Object>(definition, "aircraftParameters");
-                var prefab = Get<GameObject>(definition, "unitPrefab");
-                if (!parameters || !prefab) return false;
-                if (parameters == loadoutDoneFor) return true;
-                var fDefault = Fld(parameters.GetType(), "DefaultPlayerLoadout");
-                if (fDefault == null) { loadoutDoneFor = parameters; return true; }   // 0.34.6: loadouts[1] still works
-                var loadout = fDefault.GetValue(parameters);
-                if (loadout == null) { loadout = Activator.CreateInstance(fDefault.FieldType); fDefault.SetValue(parameters, loadout); }
-                var fInspector = Fld(loadout.GetType(), "_mounts"); var fRuntime = Fld(loadout.GetType(), "runtimeMounts");
-                var inspector = fInspector?.GetValue(loadout) as IList;
-                if (inspector == null || fRuntime == null) { loadoutDoneFor = parameters; return true; }
-                // Since the 0.35 editor port the bundle carries DefaultPlayerLoadout itself, but Blueprinter (its 0.34.6-era editor)
-                // records no patch for a stock WeaponMount inside _mounts[i].WeaponMount, so those slots arrive empty (the Tusko-B and
-                // both AAM-29s). Each slot the table wants filled and that arrives empty is filled here; slots that arrive filled stay.
-                var arrived = new List<UnityEngine.Object>();
-                foreach (var entry in inspector) { var m = Get<UnityEngine.Object>(entry, "WeaponMount"); arrived.Add(m ? m : null); }
-
-                var managerType = parameters.GetType().Assembly.GetType("WeaponManager", false);
-                var manager = managerType == null ? null : prefab.GetComponentInChildren(managerType, true);
-                var sets = Get<Array>(manager, "hardpointSets");
-                if (sets == null) return false;
-                var inspectorType = inspector.GetType().GetGenericArguments()[0];
-                var runtime = (IList)Activator.CreateInstance(fRuntime.FieldType);
-                var mountType = runtime.GetType().GetGenericArguments()[0];
-                var weaponMountType = parameters.GetType().Assembly.GetType("WeaponMount", false);
-                var mountCtor = weaponMountType == null ? null : mountType.GetConstructor(new[] { weaponMountType });
-                var empty = mountType.GetField("Empty", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)?.GetValue(null) ?? Activator.CreateInstance(mountType);
-                var fInspectorMount = inspectorType.GetField("WeaponMount", Any);
-                if (mountCtor == null || fInspectorMount == null) { loadoutDoneFor = parameters; return true; }
-                inspector.Clear();
-                int filled = 0, kept = 0; var missing = new List<string>();
-                int index = 0;
-                foreach (var set in sets)
-                {
-                    string setName = Get<string>(set, "name"), want = null;
-                    foreach (var d in DefaultLoadoutStores) if (d.set == setName) { want = d.store; break; }
-                    UnityEngine.Object pick = index < arrived.Count ? arrived[index] : null;
-                    index++;
-                    bool shipped = pick;
-                    if (shipped) kept++;
-                    else if (want != null && Get<IEnumerable>(set, "weaponOptions") is IEnumerable options)
-                        foreach (var o in options)
-                            if (o is UnityEngine.Object uo && uo && Get<string>(o, "mountName") == want) { pick = uo; break; }
-                    if (want != null && !pick) missing.Add(setName + ": " + want);
-                    var entry = Activator.CreateInstance(inspectorType);
-                    fInspectorMount.SetValue(entry, pick);
-                    inspector.Add(entry);
-                    runtime.Add(pick ? mountCtor.Invoke(new object[] { pick }) : empty);
-                    if (pick && !shipped) filled++;
-                }
-                fRuntime.SetValue(loadout, runtime);
-                loadoutDoneFor = parameters;
-                Debug.Log("A-55B 0.35 default loadout: " + kept + " stores as shipped, " + filled + " filled of " + sets.Length + " hardpoint sets" +
-                          (missing.Count > 0 ? "; not offered: " + string.Join("; ", missing.ToArray()) : "") + ".");
-                return true;
-            }
-            return false;
+            return true;
         }
 
         /// <summary>The game's Awake registers the (null) 0.35 sources too; drop them so its doppler and mute loops never meet a null.</summary>

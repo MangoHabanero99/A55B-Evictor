@@ -39,6 +39,7 @@ namespace A55BEvictor
         bool Crewless() =>
             (cockpitPart && A55BCompat.PartDetached(cockpitPart)) || FastRead.Bool(fEjected, aircraft);
 
+        void OnDestroy() { if (Application.isPlaying && aircraft) A55BCameraRescue.AircraftGone(aircraft, cockpitPart); }
         void FixedUpdate() => Step();
         void LateUpdate() { Step(); if (wrecked && !seatsFailed) try { HideStockSeat(); } catch (Exception e) { seatsFailed = true; Debug.LogWarning("A-55B: the stock seat left by the pilot stays in the cockpit: " + e.Message); } }
 
@@ -95,7 +96,7 @@ namespace A55BEvictor
             if (!wrecked)
             {
                 if (!Crewless()) return;
-                wrecked = true; Wreck();
+                wrecked = true; A55BCameraRescue.Watch(cockpitPart); Wreck();
             }
             Hold();
         }

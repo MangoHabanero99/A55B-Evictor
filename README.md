@@ -35,7 +35,7 @@ To update, replace the old `A-55B_Evictor_<version>.dll` with the new one. To un
 The single DLL holds the aircraft's code and its Blueprinter package. Blueprinter finds the package inside the DLL when the game loads. Check `BepInEx\LogOutput.log` for:
 
 ```
-A-55B Evictor runtime 1.0.2 loaded.
+A-55B Evictor runtime 1.0.3 loaded.
 ```
 
 ## What's in it
@@ -47,7 +47,7 @@ A-55B Evictor runtime 1.0.2 loaded.
 - **Diverse Playstyles:** Low RCS if you only fly with internal munitions, or come in loud and hot with all pylons equipped. Alternatively, it can be a decent air-to-air fighter with generous missile capacity and 25mm rotary cannons.
 - **Terrain Following (TFR):** Hold Flight Assist to let the aircraft hug the terrain at 25, 50 or 75 m, with a terrain radar page in the cockpit. AI pilots fly it fast and low too.
 - **Included mission:** *[A-55B Evictor] Depot Strike*, a solo strike on a PALA vehicle depot at a heavily defended airbase.
-- **Works with Aryx's weapon pack (optional):** With the pack installed, 29 of its loads can be fitted to the pylons and bays, including a rotary drum of 20 AGM-76 Atlatl. Only the names are referenced: nothing of the pack is included here.
+- **Works with Aryx's weapon pack (optional):** With the pack installed, 27 of its loads can be fitted to the pylons and bays, including a rotary drum of 20 AGM-76 Atlatl. Four bigger bay loads of its AGM-76 and AGM-27 missiles are put together in your game when it starts. Only the names are referenced: nothing of the pack is included here.
 - **10 Custom 4K Liveries:** Works for both BDF and PALA with the decals applying based on faction.
 
 ## Settings

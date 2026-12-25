@@ -4,7 +4,7 @@
 // straight line to it is clear. (The SB-3's attempts steered through that autopilot's height and did not hold it: WIP SB-3 AI.md.)
 // Heights and exceptions are A55BAiLowLaw's. The throttle is the game's, less the reheat once it is fast
 // (A55BAiLowLaw.Throttle). Taxi, takeoff and landing are the game's own, and so is everything with the gear down, slow, with the radar or the
-// fly-by-wire lost, or at a player's hand. Runs only where the aircraft is simulated (the host), from A55BTfrPatch.
+// fly-by-wire lost, or at a player's hand. Runs only where the aircraft is simulated (the host), from A55BControlsFilter.
 // Added to every A-55B by A55BAirframe.
 using System;
 using System.Collections.Generic;
@@ -19,7 +19,7 @@ namespace A55BEvictor
         const float LeastSpeed = 130f;      // m/s; under this the game flies it
         const BindingFlags Any = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
 
-        internal static readonly Dictionary<object, A55BAiLow> ByFilter = new Dictionary<object, A55BAiLow>(new Same());     // read by the patch
+        internal static readonly Dictionary<object, A55BAiLow> ByFilter = new Dictionary<object, A55BAiLow>(new Same());     // read by A55BControlsFilter
         sealed class Same : IEqualityComparer<object>      // the object itself, without Unity's own comparison
         {
             bool IEqualityComparer<object>.Equals(object a, object b) => ReferenceEquals(a, b);
@@ -65,15 +65,18 @@ namespace A55BEvictor
             try
             {
                 aircraft = GetComponent("Aircraft"); if (!aircraft) { enabled = false; return; }
-                try { Bind(aircraft.GetType().Assembly); }
+                try
+                {
+                    Bind(aircraft.GetType().Assembly);
+#if A55B_RELEASE
+                    A55BOwnFilter.Put(aircraft);
+#endif
+                }
                 catch (Exception e) { Stop(e); return; }        // the game has changed: none of them can
                 core = new A55BTfrCore(aircraft); autopilot = fAutopilot.GetValue(aircraft);
                 pilot = fPilots.GetValue(aircraft) is Array p && p.Length > 0 ? p.GetValue(0) : null;
                 if (autopilot == null || pilot == null) { enabled = false; return; }
                 low = A55BAiLowLaw.Low + A55BAiLowLaw.Slot * (made++ % A55BAiLowLaw.Slots);     // in turn: a formation spreads over all of them
-#if A55B_RELEASE
-                A55BTfrPatch.Install();
-#endif
                 ByFilter[core.Filter] = this;
             }
             catch (Exception e)                                 // this one only (until the bug check of 2026-12-21, one switched off all)
@@ -85,7 +88,7 @@ namespace A55BEvictor
         void Stop(Exception e) { broken = true; enabled = false; ByFilter.Clear(); Debug.LogWarning("A-55B AI: flies as the game's own from here: " + e.Message); }
         void OnDestroy() { if (core != null && ByFilter.TryGetValue(core.Filter, out var me) && ReferenceEquals(me, this)) ByFilter.Remove(core.Filter); }
 
-        // before the fly-by-wire, after the game's autopilot has written its stick (A55BTfrPatch)
+        // before the fly-by-wire, after the game's autopilot has written its stick (A55BControlsFilter)
         internal void Steer(object inputs, Rigidbody body)
         {
             if (!aircraft || inputs == null || !body) return;

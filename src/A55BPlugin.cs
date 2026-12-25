@@ -37,11 +37,11 @@ namespace A55BEvictor
             Logger.LogInfo("A-55B Evictor runtime " + ReleaseInfo.Version + " loaded.");
         }
 
-        // Game 0.35: rebuild the A-55B's default loadout once Blueprinter has put it in the encyclopedia (A55BCompat). Checked
+        // What has to wait until Blueprinter has put the A-55B in the encyclopedia (A55BCompat). Checked
         // every 2 s (a reflection walk of the encyclopedia's aircraft list); after that only a reloaded definition does any work.
         // Also the aircraft's own HUD prefabs, flat and 3D (A55BHud).
         // 2026-12-18 (code review): the encyclopedia is read through its loader (no "not preloaded" error before the menu has
-        // loaded it); once both jobs are done the poll only asks A55BCompat.EncyclopediaUnchanged (encyclopedia, list length, our
+        // loaded it); once the jobs are done the poll only asks A55BCompat.EncyclopediaUnchanged (encyclopedia, list length, our
         // definition's parameters) and runs them again when something changed; a job that throws is retried, and only after
         // MaxFailures throws in a row is it given up, with one warning.
         // One line per job; each returns true when nothing is left to do.
@@ -49,10 +49,10 @@ namespace A55BEvictor
         sealed class Job { public string name; public System.Func<bool> run; public bool done; public int failures; public bool Live => failures < MaxFailures; }
         readonly Job[] jobs =
         {
-            new Job { name = "default loadout", run = A55BCompat.ApplyDefaultLoadout },
+            new Job { name = "mount names", run = A55BCompat.FixMountNames },
             new Job { name = "own HUD", run = A55BHud.GiveOwn },
             new Job { name = "hit sounds and effects", run = A55BCompat.FillRenamedAssets },
-            new Job { name = "empty weapon options", run = A55BCompat.AddEmptyOptions },
+            new Job { name = "stacked loads", run = A55BPackStacks.Make },
             new Job { name = "shaders of the screens' materials", run = A55BCompat.UseGameShaders },
         };
         float nextCheck;

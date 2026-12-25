@@ -67,9 +67,9 @@ namespace A55BEvictor
         {
             foreach (var g in gauges) if (g.gauge.gameObject.activeInHierarchy) return;
             foreach (var type in types)
-                foreach (var o in FindObjectsOfType(type))
+                foreach (var hud in A55BHudExtras.Live) foreach (var c in hud.GetComponentsInChildren(type))
                 {
-                    if (!(o is Component c) || !c || gauges.Exists(g => g.gauge == c)) continue;
+                    if (gauges.Exists(g => g.gauge == c)) continue;
                     if (!(FastRead.Up(type, "aircraft")?.GetValue(c) is Component of) || of != aircraft) continue;
                     var limit = FastRead.Up(type, "overspeedThreshold"); if (limit != null) gauges.Add(new Gauge { gauge = c, limit = limit, stock = FastRead.Float(limit, c) });
                 }

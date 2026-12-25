@@ -90,7 +90,15 @@ namespace A55BEvictor
         // ours warns just past the peak. The number's red end (gradientMax) sits there too.
         public const float StallDeg = 18f;
 
-        static Transform holder;   // inactive, so nothing in it wakes or draws; kept through scene changes
+        // where prefabs made at run time are kept: inactive, so nothing on it wakes or draws, and kept through scene changes (A55BPackStacks uses it too)
+        static Transform holder;
+        internal static Transform Shelf()
+        {
+            if (holder) return holder;
+            var h = new GameObject("A-55B prefabs"); h.SetActive(false); holder = h.transform;
+            if (Application.isPlaying) UnityEngine.Object.DontDestroyOnLoad(h);
+            return holder;
+        }
         static readonly Dictionary<GameObject, GameObject> made = new Dictionary<GameObject, GameObject>();   // stock prefab -> ours
 
         /// <summary>Gives the A-55B's parameters its own HUD prefabs; true when there is nothing left to do (a plugin job, before any spawn).</summary>
@@ -118,12 +126,7 @@ namespace A55BEvictor
         public static GameObject Make(GameObject stock, bool physical, A55BScreens screens, float spreadAngle)
         {
             var kind = Kinds.First(k => k.physical == physical);
-            if (!holder)
-            {
-                var h = new GameObject("A-55B HUD prefabs"); h.SetActive(false); holder = h.transform;
-                if (Application.isPlaying) UnityEngine.Object.DontDestroyOnLoad(h);
-            }
-            var ours = UnityEngine.Object.Instantiate(stock, holder, false);
+            var ours = UnityEngine.Object.Instantiate(stock, Shelf(), false);
             try
             {
                 ours.name = physical ? "A55B_PhysicalHUDExtras" : "A55B_HUDExtras";

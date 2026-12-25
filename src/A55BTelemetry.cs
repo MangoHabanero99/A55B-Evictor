@@ -128,7 +128,7 @@ namespace A55BEvictor
             if (live.activeSelf == test) { live.SetActive(!test); selfTest.r.gameObject.SetActive(test); fuelLog.Clear(); nextText = 0f; }
             if (test) { Write(selfTest, Mathf.Repeat(Time.time, .8f) < .5f ? "TELEMETRY COMPUTER SELF TEST" : "", Bright); return; }
             if (Time.time >= nextFuel) { nextFuel = Time.time + 1f; fuelLog.Enqueue((Time.time, Fuel())); while (fuelLog.Count > 1 && Time.time - fuelLog.Peek().t > FlowWindow) fuelLog.Dequeue(); }
-            if (Time.time >= nextText) { nextText = Time.time + textEvery; Refresh(); }
+            if (Time.time >= nextText) { nextText = Time.time + textEvery; try { Refresh(); } catch (Exception e) { failed = true; Debug.LogWarning("A55BTelemetry: stopped, the last figures stay: " + e.Message); } }
         }
 
         // The stores' drag area (m2). 0.35 (IL): Hardpoint.SpawnMount adds the rack's WeaponMount.emptyDrag to the part it hangs on, and each missile, bomb, booster or

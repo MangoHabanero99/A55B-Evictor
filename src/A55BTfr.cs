@@ -7,7 +7,7 @@
 // While on, it flies pitch only and holds the set clearance over the ground ahead; roll, yaw and throttle stay the pilot's.
 // The game's order each physics step (0.35 IL): PilotPlayerState writes the stick into ControlInputs, Aircraft.FilterInputs calls
 // ControlsFilter.Filter (auto hover, aim assist, FlyByWire.Filter), the surfaces move. The pitch command goes in at the start of
-// Filter (A55BTfrPatch, a Harmony prefix), so the fly-by-wire's G and angle-of-attack limits still hold.
+// Filter (A55BControlsFilter), so the fly-by-wire's G and angle-of-attack limits still hold.
 // Stick pitch overrides it at once, and it takes over again when the stick is centred; it also waits past SteepBank.
 // It switches itself off with the gear down, and fails (HUD, three beeps) when too slow, when the radar is lost or the
 // fly-by-wire is off. The control law is A55BTfrLaw, the scan's numbers A55BTfrScan (both flown offline by tfr-sim).
@@ -53,15 +53,15 @@ namespace A55BEvictor
             bound = true;
             aircraft = GetComponent("Aircraft"); if (!aircraft) throw new Exception("no aircraft");
             var t = aircraft.GetType(); var asm = t.Assembly;
+#if A55B_RELEASE
+            A55BOwnFilter.Put(aircraft);
+#endif
             core = new A55BTfrCore(aircraft); fDisabled = A55BTfrCore.Need(t, "disabled"); fEjected = A55BTfrCore.Need(t, "ejected");
             cockpitPart = A55BTfrCore.Need(t, "cockpit").GetValue(aircraft) as Component;
             var gm = asm.GetType("GameManager", true);
             fPlayer = gm.GetField("playerInput", Static) ?? throw new Exception("GameManager.playerInput not found");
             fControlsOn = gm.GetField("flightControlsEnabled", Static);
             fPressDelay = asm.GetType("PlayerSettings", true).GetField("pressDelay", Static) ?? throw new Exception("PlayerSettings.pressDelay not found");
-#if A55B_RELEASE
-            A55BTfrPatch.Install();
-#endif
             usable = true;
         }
 
@@ -105,7 +105,7 @@ namespace A55BEvictor
         void Fail(string why) { SwitchOff("TFR <b>Failed</b>: " + why); failUntil = Time.time + FailShown; Beeps(); }
         void OnDestroy() { if (Active == this) Active = null; if (beeps) Destroy(beeps); }
 
-        // ---------------------------------------------------------------- the pitch command, before the fly-by-wire (A55BTfrPatch)
+        // ---------------------------------------------------------------- the pitch command, before the fly-by-wire (A55BControlsFilter)
         internal void Steer(object inputs, Rigidbody body)
         {
             if (!on || inputs == null || !body || !aircraft) return;

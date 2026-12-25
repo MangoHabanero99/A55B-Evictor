@@ -1,5 +1,5 @@
 // The flying part of the A-55B's terrain following: scans the ground ahead and turns A55BTfrLaw's answer into the pitch command that
-// goes in before the fly-by-wire (A55BTfrPatch). Used by the pilot's switch (A55BTfr) and by the AI (A55BAiLow); each owns one.
+// goes in before the fly-by-wire (A55BControlsFilter). Used by the pilot's switch (A55BTfr) and by the AI (A55BAiLow); each owns one.
 using System;
 using System.Reflection;
 using UnityEngine;
