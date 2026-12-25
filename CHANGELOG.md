@@ -10,6 +10,10 @@ Fixed
 New
 - Two A-55B loading screens, shown at random among the game's own. The aircraft stays in view on 16:9, 16:10 and ultrawide screens
 
+Changed
+- The download is about a third smaller (128 MB, was 194 MB). The skins are still 4K
+- Slightly richer colours on all ten skins
+
 Note
 - Skins made for 1.0.0 and newer still fit
 
