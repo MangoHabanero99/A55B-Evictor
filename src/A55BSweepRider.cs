@@ -19,10 +19,21 @@ namespace A55BEvictor
         public Vector3[] localPosition = new Vector3[0];      // the rider in its wing's space at the build pose
         public Quaternion[] localRotation = new Quaternion[0];
         public Transform[] follow = new Transform[0];         // optional: the wing's A55BWingHold node (its drawn pose), else the wing part
+        // 2026-12-25 (pilot, picture of a crash: "these 2 pieces are together and they shouldnt be when the plane breaks up"): the game
+        // calls a part detached only once it is over 0.5 m away and turned over 10 deg (AeroPart.CheckAttachment), so a wing torn off
+        // its pivot carried the box metres out of the glove, where it stayed. The box follows only while the wing sits on its pivot
+        public Transform[] pivot = new Transform[0];          // the glove's hinge node (wingSweepAnchorBase)
+        public Vector3[] pivotInWing = new Vector3[0];        // that point in the wing's space at the build pose
+        public const float PivotGiveMetres = .25f;            // more than the joint gives in hard rolls
 
         bool[] gone;
 
-        void FixedUpdate()
+        public static bool OnPivot(Transform wing, Vector3 pivotInWing, Transform pivot) =>
+            (wing.TransformPoint(pivotInWing) - pivot.position).sqrMagnitude < PivotGiveMetres * PivotGiveMetres;
+
+        void FixedUpdate() { Step(); }
+
+        public void Step()
         {
             int n = Mathf.Min(Mathf.Min(riders.Length, wings.Length), Mathf.Min(localPosition.Length, localRotation.Length));
             if (gone == null || gone.Length != n) gone = new bool[n];
@@ -30,6 +41,7 @@ namespace A55BEvictor
             {
                 if (gone[i] || !riders[i] || !wings[i]) continue;
                 if (A55BCompat.PartDetached(wings[i])) { gone[i] = true; continue; }
+                if (i < pivot.Length && i < pivotInWing.Length && pivot[i] && !OnPivot(wings[i].transform, pivotInWing[i], pivot[i])) continue;
                 var w = i < follow.Length && follow[i] ? follow[i] : wings[i].transform;
                 riders[i].SetPositionAndRotation(w.TransformPoint(localPosition[i]), w.rotation * localRotation[i]);
             }

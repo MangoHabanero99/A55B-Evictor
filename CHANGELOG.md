@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.5
+
+Requires Nuclear Option 0.35 and Blueprinter 2.2.0 or newer.
+
+Fixed
+- When a wing is torn off, its pivot structure stays inside the wing root. It used to float beside the wreck as if the two pieces were joined
+
+Changed
+- The 76mm Bay Cannon has light wear: scuffed paint on the shroud's hard edges and a little grime behind the shell ejector. It still takes the skin's colour
+
+Note
+- Skins made for 1.0.0 and newer still fit
+
 ## 1.0.4
 
 Requires Nuclear Option 0.35 and Blueprinter 2.2.0 or newer.
