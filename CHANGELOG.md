@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.0.6
+
+Requires Nuclear Option 0.35 and Blueprinter 2.2.0 or newer.
+
+Fixed
+- Canopy: the inside of the frame around the rear hatch is even again. One side had notches, and the hatch and frame showed ragged edges where they meet
+- The rear hatch closes fully and no longer dips into the canopy frame as it opens and closes
+- No more light showing along the back edge of the canopy
+- Nose: a small dark crease on both sides, behind the EXT PWR marking, is gone
+- Cockpit side rails: crooked bolts straightened, and the bolts and the trim strip run to the end of the rail on both sides
+
+Changed
+- 38 cockpit panels and boxes have clean bevelled edges in place of grooved ones, and the wear on their edges meets at the corners
+
+Note
+- Skins made for 1.0.0 and newer still fit
+
 ## 1.0.5
 
 Requires Nuclear Option 0.35 and Blueprinter 2.2.0 or newer.

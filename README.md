@@ -35,7 +35,7 @@ To update, replace the old `A-55B_Evictor_<version>.dll` with the new one. To un
 The single DLL holds the aircraft's code and its Blueprinter package. Blueprinter finds the package inside the DLL when the game loads. Check `BepInEx\LogOutput.log` for:
 
 ```
-A-55B Evictor runtime 1.0.5 loaded.
+A-55B Evictor runtime 1.0.6 loaded.
 ```
 
 ## What's in it
