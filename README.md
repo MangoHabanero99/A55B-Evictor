@@ -35,7 +35,7 @@ To update, replace the old `A-55B_Evictor_<version>.dll` with the new one. To un
 The single DLL holds the aircraft's code and its Blueprinter package. Blueprinter finds the package inside the DLL when the game loads. Check `BepInEx\LogOutput.log` for:
 
 ```
-A-55B Evictor runtime 1.0.6 loaded.
+A-55B Evictor runtime 1.0.7 loaded.
 ```
 
 ## What's in it
@@ -47,7 +47,7 @@ A-55B Evictor runtime 1.0.6 loaded.
 - **Diverse Playstyles:** Low RCS if you only fly with internal munitions, or come in loud and hot with all pylons equipped. Alternatively, it can be a decent air-to-air fighter with generous missile capacity and 25mm rotary cannons.
 - **Terrain Following (TFR):** Hold Flight Assist to let the aircraft hug the terrain at 25, 50 or 75 m, with a terrain radar page in the cockpit. AI pilots fly it fast and low too.
 - **Included mission:** *[A-55B Evictor] Depot Strike*, a solo strike on a PALA vehicle depot at a heavily defended airbase.
-- **Works with Aryx's weapon pack (optional):** With the pack installed, 27 of its loads can be fitted to the pylons and bays, including a rotary drum of 20 AGM-76 Atlatl. Four bigger bay loads of its AGM-76 and AGM-27 missiles are put together in your game when it starts. Only the names are referenced: nothing of the pack is included here.
+- **Works with Aryx's weapon pack (optional):** With the pack installed, 25 of its loads can be fitted to the pylons and bays, including a rotary drum of 20 AGM-76 Atlatl. Four bigger bay loads of its AGM-76 and AGM-27 missiles are put together in your game when it starts. Only the names are referenced: nothing of the pack is included here.
 - **10 Custom 4K Liveries:** Works for both BDF and PALA with the decals applying based on faction.
 
 ## Settings
@@ -58,7 +58,13 @@ Start the game once with the mod installed, then open `BepInEx\config\evictor.a5
 | --- | --- | --- |
 | Terrain following: `Height` | `25` | Height the terrain following holds, in metres: 25, 50 or 75. |
 | Cockpit: `Display look` | `A-55B` | Look of the engine, radar and stores screens. `A-55B`: the aircraft's own sharp pages. `Default`: the plainer look, with the game's own dials and radar. Takes effect at once. |
-| Aircraft stock: `Share with SFB-81` | `true` | The A-55B and the SFB-81 share one stock of aircraft. Off: each has its own, and missions that stock only SFB-81s have no A-55Bs in stock. Takes effect from the next mission; in multiplayer the host's setting counts. |
+| Aircraft stock: `A-55Bs in missions` | `true` | The main switch. Each time a factory finishes an SFB-81, its side also gets one A-55B, and a mission's starting SFB-81s count the same way. Off: missions give nobody an A-55B, neither players nor the AI. Free flights, and missions made with A-55Bs in them, always have them. |
+| Aircraft stock: `Heartland`, `Ignus Archipelago` | `Both` | Which side's factories supply A-55Bs on that map: `Both`, `BDF`, `PALA` or `None`. |
+| Aircraft stock: `Inverno Highlands (Cold Front)` | `BDF` | The same, for the map of Cold Front. |
+| Radar warning (RWR): `Dash light` | `true` | Off: the warning light on the dash stays dark when a radar finds or locks you. |
+| Radar warning (RWR): `Lock tone volume` | `100` | Loudness in percent of the A-55B's own tone while a radar has you locked, 0 to 200. The game's own warnings are not changed. |
+
+The aircraft stock settings take effect from the next mission. In multiplayer the host's settings count.
 
 ## Custom skins
 

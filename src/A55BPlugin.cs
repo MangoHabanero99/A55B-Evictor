@@ -29,11 +29,23 @@ namespace A55BEvictor
                 new BepInEx.Configuration.AcceptableValueList<string>("A-55B", "Default")));
             A55BScreens.DefaultLook = look.Value == "Default";
             look.SettingChanged += (s, e) => A55BScreens.DefaultLook = look.Value == "Default";
-            // the stock shared with the SFB-81 (A55BSupply): from the next mission on
-            var share = Config.Bind("Aircraft stock", "Share with SFB-81", true,
-                "The A-55B and the SFB-81 share one stock of aircraft: an SFB-81 built or returned can be flown as either. Off: each has its own, and in a mission that stocks only SFB-81s there are no A-55Bs in stock. Takes effect when the next mission starts. In multiplayer the host's setting counts.");
-            A55BSupply.Share = share.Value;
-            share.SettingChanged += (s, e) => A55BSupply.Share = share.Value;
+            // where the A-55B's stock comes from (A55BFactoryStock), as the SB-3's settings: from the next mission on
+            const string stock = "Aircraft stock", next = " Takes effect when the next mission starts. In multiplayer the host's setting counts.";
+            var on = Config.Bind(stock, "A-55Bs in missions", true, "The main switch. On: each time a factory finishes an SFB-81 Darkreach its side also gets one A-55B, and a mission's starting SFB-81s count the same way. Off: missions give nobody an A-55B, neither players nor the AI, and the settings below do nothing. Free flights, and missions made with A-55Bs in them, always have them." + next);
+            A55BFactoryStock.InMissions = on.Value; on.SettingChanged += (s, e) => A55BFactoryStock.InMissions = on.Value;
+            foreach (var map in A55BFactoryStock.Maps)
+            {
+                var who = Config.Bind(stock, map.name, map.sides, new BepInEx.Configuration.ConfigDescription("Which side's factories supply A-55Bs on this map. A side with no SFB-81 factory in the mission gets none either way. Free flights are not affected." + next,
+                    new BepInEx.Configuration.AcceptableValueList<string>(A55BFactoryStock.Both, A55BFactoryStock.Bdf, A55BFactoryStock.Pala, A55BFactoryStock.None)));
+                map.sides = who.Value; who.SettingChanged += (s, e) => map.sides = who.Value;
+            }
+            // our own RWR light and lock tone, as the SB-3's settings (pilot, 2026-12-28): taken at once
+            var rwrLight = Config.Bind("Radar warning (RWR)", "Dash light", true, "Off: the RWR light on the A-55B's dash stays dark when a radar finds or locks you.");
+            var rwrVolume = Config.Bind("Radar warning (RWR)", "Lock tone volume", 100, new BepInEx.Configuration.ConfigDescription(
+                "Loudness in percent of the A-55B's own pulsing tone while a radar has you locked. 0 is silent, 100 is normal, 200 is twice as loud. The game's own warnings are not changed.",
+                new BepInEx.Configuration.AcceptableValueRange<int>(0, 200)));
+            void Rwr() { A55BCockpit.RwrLight = rwrLight.Value; A55BCockpit.RwrVolume = rwrVolume.Value / 100f; }
+            Rwr(); rwrLight.SettingChanged += (s, e) => Rwr(); rwrVolume.SettingChanged += (s, e) => Rwr();
             Logger.LogInfo("A-55B Evictor runtime " + ReleaseInfo.Version + " loaded.");
         }
 
@@ -59,7 +71,7 @@ namespace A55BEvictor
         float nextCheck;
         void Update()
         {
-            A55BSupply.Step();   // the stock shared with the SFB-81 (host only)
+            A55BFactoryStock.Step();   // one A-55B for each SFB-81 a factory finishes (host only)
             if (Time.unscaledTime < nextCheck) return;
             nextCheck = Time.unscaledTime + 2f;
             bool live = false, settled = true;

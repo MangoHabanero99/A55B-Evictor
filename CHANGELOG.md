@@ -1,5 +1,35 @@
 # Changelog
 
+## 1.0.7
+
+Requires Nuclear Option 0.35 and Blueprinter 2.2.0 or newer.
+
+New
+- Wings tear off in parts: flying fast with the wings spread and pulling or rolling hard can break off a wing tip, then the outer panel, then flaps. Sweep them before you go fast
+- The wing display on the HUD has an arc for the wing's travel, with the part your speed does not allow in red
+- The A-55B has its own stock in missions: each time a factory finishes an SFB-81, its side also gets one A-55B. Escalation, Domination and Terminal Control have it for both sides, Cold Front for BDF
+- Settings for which side gets A-55Bs on each map, and a main switch, "A-55Bs in missions"
+- Settings for the radar warning: the dash light and the loudness of the lock tone
+
+Changed
+- Cockpit view: distant terrain keeps its full detail, and nothing close to your head is cut away
+- Flight model: swept wings lift less and have less drag, a little more nose authority in turns, and flight assist eases the roll rate at very high speed
+- The overspeed warning depends on your height, so it no longer sounds all the time when flying high
+- Wing vapour: the big cloud sits on the bend of the wing and shrinks as the wing sweeps, with one more small cloud beside it
+- The four pods of the AGR-24 x16 sit flush against each other
+- Loads removed: ARAD-45 x1; with Aryx's pack, PGM-400LR x1 and AGR-37 x3 on the inner and middle pylons, AGM-76 x2 and AGM-27 x2 on the outer pylons
+- The top speed shown in the aircraft menu matches the aircraft
+
+Fixed
+- Far water no longer flickers in the cockpit view
+- A wing that broke off could stay attached to the aircraft
+- The wings no longer jump about while munitions are dropping
+- Engine sounds come back on an A-55B that flies far away and returns
+
+Note
+- Skins made for 1.0.0 and newer still fit
+- The setting "Share with SFB-81" is gone; "A-55Bs in missions" replaces it
+
 ## 1.0.6
 
 Requires Nuclear Option 0.35 and Blueprinter 2.2.0 or newer.

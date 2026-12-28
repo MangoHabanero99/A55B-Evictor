@@ -116,14 +116,14 @@ namespace A55BEvictor
                 var stock = field.GetValue(parameters) as GameObject;
                 if (!stock) { all &= k.physical; continue; }   // flat: not patched in yet; 3D: none found (logged there)
                 if (stock.GetComponent<A55BHudExtras>()) continue;
-                if (!made.TryGetValue(stock, out var ours) || !ours) made[stock] = ours = Make(stock, k.physical, screens, SpreadAngle(prefab));
+                if (!made.TryGetValue(stock, out var ours) || !ours) made[stock] = ours = Make(stock, k.physical, screens, SweepAngle(prefab, "displayAngleMin"), SweepAngle(prefab, "displayAngleMax"));
                 field.SetValue(parameters, ours);
             }
             return all;
         }
 
         /// <summary>Our prefab of one kind, from the stock extras.</summary>
-        public static GameObject Make(GameObject stock, bool physical, A55BScreens screens, float spreadAngle)
+        public static GameObject Make(GameObject stock, bool physical, A55BScreens screens, float spreadAngle, float sweptAngle)
         {
             var kind = Kinds.First(k => k.physical == physical);
             var ours = UnityEngine.Object.Instantiate(stock, Shelf(), false);
@@ -133,7 +133,7 @@ namespace A55BEvictor
                 var gauge = ours.GetComponentInChildren(GameType(kind.gauge), true); if (!gauge) throw new Exception(stock.name + " has no " + kind.gauge);
                 var mark = ours.AddComponent<A55BHudExtras>(); mark.gauge = gauge; mark.physical = physical;
                 if (physical) mark.stockArt = gauge.GetComponentsInChildren<MeshRenderer>(true).Where(r => !A55BScreens.IsText(r)).ToArray();
-                else if (!screens.GaugeArt(gauge, spreadAngle)) throw new Exception(kind.gauge + " is not laid out as expected");
+                else if (!screens.GaugeArt(gauge, spreadAngle, sweptAngle)) throw new Exception(kind.gauge + " is not laid out as expected");
                 mark.fuelGauge = ours.GetComponentInChildren(GameType(kind.fuel), true); if (mark.fuelGauge) mark.fuelReading = Value(mark.fuelGauge, "fuelReading") as Component;
                 foreach (var aoa in ours.GetComponentsInChildren(GameType(kind.aoa), true))
                     foreach (var n in new[] { "hornThreshold", "gradientMax" })
@@ -149,11 +149,11 @@ namespace A55BEvictor
 
         static Type GameType(string name) => Type.GetType(name + ", Assembly-CSharp") ?? throw new Exception("the game has no " + name);
         static object Value(object o, string field) => o == null ? null : A55BCompat.Fld(o.GetType(), field)?.GetValue(o);
-        // the leading edge's sweep with the wings spread: our wing art is drawn that way, and the gauge turns it by the whole angle
-        static float SpreadAngle(GameObject prefab)
+        // the leading edge's sweep, wings spread (our wing art is drawn that way, and the gauge turns it by the whole angle) or swept
+        static float SweepAngle(GameObject prefab, string which)
         {
             var wing = prefab.GetComponentInChildren(GameType("SwingWingController"), true);
-            return wing && Value(wing, "displayAngleMin") is float a ? a : throw new Exception("the aircraft has no swing wing");
+            return wing && Value(wing, which) is float a ? a : throw new Exception("the aircraft has no swing wing");
         }
     }
 }

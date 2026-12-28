@@ -1195,12 +1195,12 @@ namespace A55BEvictor
                 bool show = limited && op > .01f && sg.limit.FullDisplayAngle > m;
                 if (arc.gameObject.activeSelf != show) arc.gameObject.SetActive(show);
                 if (!show) continue;
-                // the wing's span now: hinge (its pivot) to its farthest corner, in the sector's parent's units; the game turns the wing
+                // the wing now: hinge (its pivot) to the middle of its tip, in the sector's parent's units, as the green arc is laid out (GaugeArt; until
+                // 2026-12-28 to the art's farthest corner, so the red zone stood off the arc); the game turns the wing
                 // by +sweep about z (counter-clockwise), so the limit's direction is that turned by (limit - now)
-                var parent = (RectTransform)arc.parent; wingImg.GetWorldCorners(wingCorners);
-                Vector3 hinge = wingImg.position, far = wingCorners[0];
-                foreach (var c in wingCorners) if ((c - hinge).sqrMagnitude > (far - hinge).sqrMagnitude) far = c;
-                var v = parent.InverseTransformVector(far - hinge); float r = new Vector2(v.x, v.y).magnitude;
+                var parent = (RectTransform)arc.parent; Vector3 hinge = wingImg.position;
+                var tip = wingImg.TransformPoint(new Vector3((sweepWingTip.x - sweepWingGeo.z) * wingImg.rect.width / sweepWingGeo.x, (sweepWingGeo.w - (sweepWingTip.y + sweepWingTip.z) * .5f) * wingImg.rect.height / sweepWingGeo.y, 0f));
+                var v = parent.InverseTransformVector(tip - hinge); float r = new Vector2(v.x, v.y).magnitude * ArcRadius;
                 float start = Mathf.Atan2(v.y, v.x) * Mathf.Rad2Deg + (m - a);
                 arc.localPosition = parent.InverseTransformPoint(hinge); arc.localEulerAngles = new Vector3(0, 0, start);
                 arc.sizeDelta = new Vector2(2 * r, 2 * r);
@@ -1237,7 +1237,7 @@ namespace A55BEvictor
         // The flat HUD's wing gauge, the still part: our wing and body in place of the AB-4's, on our HUD prefab (A55BHud.Make, called on the
         // aircraft prefab's component). False where the gauge is not laid out as the AB-4's: scaler / pivotOffset / wingPivot / wingIcon, the body
         // image "fuselage" beside them.
-        internal bool GaugeArt(Component gauge, float aMin)
+        internal bool GaugeArt(Component gauge, float aMin, float aMax)
         {
             if (!sweepBody || !sweepWing) return false;
             // the gauge's "wingIcon" field is the turning wingPivot (stock prefab); the wing image is its child "wingIcon"
@@ -1260,6 +1260,15 @@ namespace A55BEvictor
             body.sizeDelta = new Vector2(sweepBodyGeo.x, sweepBodyGeo.y) * k;
             body.pivot = new Vector2(sweepBodyGeo.z / sweepBodyGeo.x, 1f - sweepBodyGeo.w / sweepBodyGeo.y);
             body.anchorMin = body.anchorMax = offset.anchorMin; body.anchoredPosition = offset.anchoredPosition + pivot.anchoredPosition + wing.anchoredPosition * ps;
+            // the AB-4's green arc of the wing's travel and the mark that runs on it, fitted to our wing (pilot, 2026-12-27: "add the same green circle to our hud for
+            // the arc of the wing travel"): about our hinge, ArcRadius x our wing's length, from the spread wing's tip through its travel, as on the 3D HUD
+            var tilt = Child(scaler, "tiltArc") as RectTransform; var input = Get(gauge, "inputPivot") as Transform; var run = input ? Child(input, "inputMarker") as RectTransform : null;
+            var tImg = tilt ? ImageOf(tilt) : null; if (!tImg) return true;
+            Vector2 tip = new Vector2(sweepWingTip.x - sweepWingGeo.z, sweepWingGeo.w - (sweepWingTip.y + sweepWingTip.z) * .5f) * k;
+            float start = Mathf.Atan2(tip.y, tip.x) * Mathf.Rad2Deg + 180f + offset.localEulerAngles.z, was = tilt.sizeDelta.x * .5f * tilt.localScale.x, fit = tip.magnitude * ArcRadius / Mathf.Max(1e-3f, was);
+            tilt.localScale *= fit; tilt.anchorMin = tilt.anchorMax = offset.anchorMin; tilt.anchoredPosition = body.anchoredPosition; tilt.localRotation = Quaternion.Euler(0, 0, start); SetProp(tImg, "fillAmount", (aMax - aMin) / 360f);
+            // the game turns the mark by the commanded leading-edge angle, so it is set back from there to the tip; its distance is its own pivot's
+            if (run) { run.pivot = new Vector2(.5f, .5f + (run.pivot.y - .5f) * fit); run.localRotation = Quaternion.Euler(0, 0, run.localEulerAngles.z + start - offset.localEulerAngles.z - aMin); }
             return true;
         }
         static Component ImageOf(Component c) { foreach (var x in c.GetComponents<Component>()) if (x && x.GetType().Name == "Image") return x; return null; }

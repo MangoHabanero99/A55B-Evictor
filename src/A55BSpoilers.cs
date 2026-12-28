@@ -36,6 +36,21 @@ namespace A55BEvictor
         public int lockWhenTucked = 2;
         public float maxUp = 45f, rollShare = 1f, yawShare = .6f, servoSpeed = 120f, sweepRate = 10f;
 
+        // the big wing vapours at the bend: full size with the wing spread, vapourSweptSize of it at full sweep (pilot, 2026-12-28)
+        public ParticleSystem[] sweepVapour = new ParticleSystem[0];
+        public float vapourSweptSize = .5f, vapourFullSweep = 54.5f;
+        ParticleSystem.MinMaxCurve[] vapourSize, vapourSpeed; float vapourNow = 1f;
+        // both ends of the random range: startSizeMultiplier sets the upper one only
+        static ParticleSystem.MinMaxCurve Times(ParticleSystem.MinMaxCurve c, float k) => c.mode == ParticleSystemCurveMode.TwoConstants ? new ParticleSystem.MinMaxCurve(c.constantMin * k, c.constantMax * k) : new ParticleSystem.MinMaxCurve(c.constant * k);
+        public float VapourShare(float sweep) => Mathf.Lerp(1f, vapourSweptSize, sweep / vapourFullSweep);
+        void Vapour(float sweep)
+        {
+            if (sweepVapour.Length == 0) return;
+            if (vapourSize == null) { vapourSize = Array.ConvertAll(sweepVapour, p => p ? p.main.startSize : default); vapourSpeed = Array.ConvertAll(sweepVapour, p => p ? p.main.startSpeed : default); }
+            float share = VapourShare(sweep); if (Mathf.Abs(share - vapourNow) < .01f) return; vapourNow = share;
+            for (int i = 0; i < sweepVapour.Length; i++) if (sweepVapour[i]) { var m = sweepVapour[i].main; m.startSize = Times(vapourSize[i], share); m.startSpeed = Times(vapourSpeed[i], share); }      // new puffs only
+        }
+
         Quaternion[] rest; float[] now;
         object inputs; FieldInfo fRoll, fYaw, fRotators, fCurrentAngle;
         MethodInfo mDetached, mSetLocked;
@@ -93,6 +108,7 @@ namespace A55BEvictor
             int nr = rot != null ? rot.Length : 0;
             if (sweepNow.Length != nr) sweepNow = new float[nr];
             for (int r = 0; r < nr; r++) sweepNow[r] = FastRead.Float(fCurrentAngle, rot.GetValue(r));
+            if (nr > 0) Vapour(sweepNow[0]);
             if (detached == null || detached.Length != hinges.Length || Time.time >= nextDetached)
             {
                 nextDetached = Time.time + .5f;

@@ -122,7 +122,7 @@ namespace A55BEvictor
             var go = new GameObject(name);
             go.transform.SetParent(parent, false);
             var copy = go.AddComponent<AudioSource>();
-            copy.playOnAwake = false;
+            copy.playOnAwake = template.loop;      // the game switches a far plane's sources off and on again, and only this starts them then (1.0.7: planes that began far away were silent)
             copy.clip = template.clip;
             copy.outputAudioMixerGroup = template.outputAudioMixerGroup;
             copy.volume = template.volume; copy.pitch = template.pitch; copy.loop = template.loop; copy.priority = template.priority;

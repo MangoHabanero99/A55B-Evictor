@@ -123,6 +123,7 @@ namespace A55BEvictor
         // the lock tone: our own pulsed tone (no game clip), on the game's radar-warning mixer: frequency Hz, pulses per second, the
         // pulse's on share, volume
         public float rwrToneHz = 1200f, rwrTonePulses = 8f, rwrToneDuty = .55f, rwrToneVolume = .35f;
+        public static bool RwrLight = true; public static float RwrVolume = 1f;   // the plugin's settings; volume on top of rwrToneVolume, 0 = silent
         float rwrBlinkUntil = -1f, rwrTargetUntil = -1f; readonly Dictionary<object, float> rwrLastTarget = new Dictionary<object, float>();
         // pilot, 2026-12-10: "RWR noise sometimes lingers longer than it should" (a radar with long gaps between warnings held the tone up
         // to 1.5x its gap after the lock ended). Each locking emitter is now dropped as soon as the game's own test says it no longer
@@ -184,13 +185,13 @@ namespace A55BEvictor
         void RwrTone()
         {
             bool locked = Time.time < rwrTargetUntil && Time.timeScale > 0f;     // quiet in a pause, which also stops the lock's clock
-            if (!locked) { if (rwrSource && rwrSource.isPlaying) rwrSource.Stop(); return; }
+            if (!locked || RwrVolume <= 0f) { if (rwrSource && rwrSource.isPlaying) rwrSource.Stop(); return; }
             if (!rwrLooked) { rwrLooked = true; isLocal = LocalTest(); }
             bool local = false;
             if (isLocal != null) try { local = isLocal(aircraft); } catch (Exception) { local = false; }
             if (!local) { if (rwrSource && rwrSource.isPlaying) rwrSource.Stop(); return; }
             if (!rwrMade) MakeRwrSource();
-            if (rwrSource && !rwrSource.isPlaying) rwrSource.Play();
+            if (!rwrSource) return; rwrSource.volume = rwrToneVolume * RwrVolume; if (!rwrSource.isPlaying) rwrSource.Play();
         }
         // GameManager.IsLocalAircraft(Unit or Aircraft), as a delegate on the aircraft object
         Func<object, bool> LocalTest()
@@ -230,10 +231,10 @@ namespace A55BEvictor
             }
             var clip = AudioClip.Create("A55B RWR lock", period, 1, rate, false); clip.SetData(data, 0); return clip;
         }
-        void OnDisable() { A55BCockpitShadows.Release(this); A55BCockpitShade.Release(this); }
+        void OnDisable() { A55BCockpitCamera.Release(this); A55BCockpitShadows.Release(this); A55BCockpitShade.Release(this); }
         void OnDestroy()
         {
-            A55BCockpitShade.Release(this); A55BCockpitShadows.Release(this);
+            A55BCockpitCamera.Release(this); A55BCockpitShade.Release(this); A55BCockpitShadows.Release(this);
             if (rwrHandler != null && aircraft) rwrField.SetValue(aircraft, Delegate.Remove(rwrField.GetValue(aircraft) as Delegate, rwrHandler));
             if (rwrClip) Destroy(rwrClip);   // made at runtime: not freed with the aircraft
         }
@@ -379,7 +380,7 @@ namespace A55BEvictor
                 case ParkBrake: return Input(fBrake) > .05f;
                 case Laser: { var ld = FastRead.Object(fLaser, aircraft) as Component; if (!ld) return false; if (fLased == null) fLased = Up(ld.GetType(), "lasedTargets"); return FastRead.Object(fLased, ld) is ICollection c && c.Count > 0; }
                 // one blink per radar blip; flashing while a radar has us as its target (RadarPing)
-                case Rwr: return Time.time < rwrBlinkUntil || (Time.time < rwrTargetUntil && Mathf.Repeat(Time.time * rwrFlashHz, 1f) < .5f);
+                case Rwr: return RwrLight && (Time.time < rwrBlinkUntil || Time.time < rwrTargetUntil && Mathf.Repeat(Time.time * rwrFlashHz, 1f) < .5f);
                 // the terrain following: steady while on, flashing for the seconds after it has failed
                 case Tfr:
                     if (!tfr) tfr = GetComponent<A55BTfr>();
@@ -525,88 +526,10 @@ namespace A55BEvictor
                 if (!stopped) try { Apply(Value, Lit, -Mathf.DeltaAngle(0f, e.x), -Mathf.DeltaAngle(0f, e.z)); } catch (Exception x) { Stop(x); }
                 UpdateFloodDayNight();
             }
-            KeepCockpitNearClip(inCockpit);
+            var eye = inCockpit ? A55BView.MainCamera(aircraft) : null; A55BCockpitCamera.Keep(this, aircraft, eye);
+            if (eye && eye.nearClipPlane > .2f) eye.nearClipPlane = .2f;      // the game's cockpit value: its aircraft menu, closing after the first spawn, leaves 1 m
             A55BCockpitShadows.Keep(this, inCockpit); A55BCockpitShade.Keep(this, inCockpit);
             if (inCockpit) { steadied = true; A55BSteadyExposure.Keep(true); } else if (steadied) { steadied = false; A55BSteadyExposure.Keep(false); }
-        }
-
-        // Pilot, first v.132 flight: "my view glitches out of the cockpit way too easily from every angle". The game's cockpit camera
-        // clips at 0.2 m; the A-55B's canopy, frame, hatch and sills are about that close to the eye, and closer with the game's head
-        // motion, so they were cut away and the outside showed. As the SB-3 (SuperBuccaneerSystems.KeepCockpitNearClip, 0.11.28):
-        // 0.05 m while the main camera is in cockpit mode on this aircraft, and the game's 0.2 m back on leaving it, unless another
-        // camera state has set its own value since.
-        // Pilot, 2026-12-10: "IF i zoom out all the way in the cockpit and turn my head back as much as I can, I can see through the
-        // glass a little bit": at the widest view (about 110 deg) with the head well to the side, 0.05 m cut away the inner side pane
-        // 3-5 cm from the head and the outer pane showed its culled back (canopy session, v38_canopy_lookback_check.py: 154,430 leaking
-        // rays at 0.05 m, 86 at 0.01 m with the eye 2 cm off the glass). 0.01 m now; Unity's reversed depth keeps the far precision
-        // Pilot, 2026-12-10: "I can't see far in the cockpit vs. other planes". A fixed 0.01 m near clip (20x closer than the game's
-        // 0.2 m) leaves the depth buffer almost no steps kilometres out, so distant ground ran together with the sky and haze. The near
-        // clip now follows the cockpit: each frame it is NearClipShare of the view depth of the nearest cockpit surface point inside
-        // the view (nearClipPoints, sampled by the builder every 2 cm over the canopy, frames, sills and hatch within 0.7 m of the eye,
-        // in nearClipFrame's space), between CockpitNearClip and StockCockpitNearClip. Head centred it is about 0.1 m; it reaches
-        // 0.01 m only with the head against the glass, the look-back case above.
-        public const float CockpitNearClip = .01f, StockCockpitNearClip = .2f, NearClipShare = .7f;
-        public Transform nearClipFrame; public Vector3[] nearClipPoints = new Vector3[0];
-        Camera nearClipCamera; float lastNearClip = -1f;
-        // Performance pass (2026-12-12): the 14,908 points are grouped once into cells of NearClipCell (in nearClipFrame's space),
-        // each with its centre and radius; a cell is skipped whole when its sphere is behind the camera, farther than the nearest
-        // point found so far, or outside the widened view. The answer is the same as testing every point (no point is dropped).
-        const float NearClipCell = .08f;
-        Vector3[] cellCentre; float[] cellRadius; int[] cellStart; Vector3[] cellPoints;
-        void BuildCells()
-        {
-            var cells = new Dictionary<Vector3Int, List<Vector3>>();
-            foreach (var p in nearClipPoints)
-            {
-                var k = new Vector3Int(Mathf.FloorToInt(p.x / NearClipCell), Mathf.FloorToInt(p.y / NearClipCell), Mathf.FloorToInt(p.z / NearClipCell));
-                if (!cells.TryGetValue(k, out var l)) cells[k] = l = new List<Vector3>();
-                l.Add(p);
-            }
-            cellCentre = new Vector3[cells.Count]; cellRadius = new float[cells.Count]; cellStart = new int[cells.Count + 1]; cellPoints = new Vector3[nearClipPoints.Length];
-            int c = 0, n = 0;
-            foreach (var l in cells.Values)
-            {
-                var b = new Bounds(l[0], Vector3.zero); foreach (var p in l) b.Encapsulate(p);
-                cellCentre[c] = b.center; cellRadius[c] = b.extents.magnitude; cellStart[c] = n;
-                foreach (var p in l) cellPoints[n++] = p;
-                c++;
-            }
-            cellStart[c] = n;
-        }
-        float NearestCockpitDepth(Camera cam)
-        {
-            if (!nearClipFrame || nearClipPoints.Length == 0) return CockpitNearClip / NearClipShare;
-            if (cellStart == null) BuildCells();
-            var toCam = cam.transform.worldToLocalMatrix * nearClipFrame.localToWorldMatrix;
-            float tv = Mathf.Tan(cam.fieldOfView * .5f * Mathf.Deg2Rad) * 1.1f, th = tv * cam.aspect, best = float.MaxValue;
-            float scale = toCam.lossyScale.x;   // nearClipFrame is unscaled in the camera's space (lossyScale ~1); kept general
-            for (int c = 0; c < cellCentre.Length; c++)
-            {
-                var cc = toCam.MultiplyPoint3x4(cellCentre[c]); float r = cellRadius[c] * Mathf.Max(scale, 1f);
-                if (cc.z + r <= 0f || cc.z - r >= best) continue;
-                float z = Mathf.Max(cc.z + r, 0f);   // the cell's widest reach of the (widened) view
-                if (Mathf.Abs(cc.x) - r > z * th + .02f || Mathf.Abs(cc.y) - r > z * tv + .02f) continue;
-                for (int i = cellStart[c]; i < cellStart[c + 1]; i++)
-                {
-                    var q = toCam.MultiplyPoint3x4(cellPoints[i]);
-                    if (q.z <= 0f || q.z >= best || Mathf.Abs(q.x) > q.z * th + .02f || Mathf.Abs(q.y) > q.z * tv + .02f) continue;
-                    best = q.z;
-                }
-            }
-            return best;
-        }
-        void KeepCockpitNearClip(bool inCockpit)
-        {
-            if (!aircraft) return;
-            var cam = A55BView.MainCamera(aircraft);
-            if (!inCockpit || !cam)
-            {
-                if (nearClipCamera && Mathf.Abs(nearClipCamera.nearClipPlane - lastNearClip) < 1e-4f) nearClipCamera.nearClipPlane = StockCockpitNearClip;
-                nearClipCamera = null; return;
-            }
-            float n = Mathf.Clamp(NearestCockpitDepth(cam) * NearClipShare, CockpitNearClip, StockCockpitNearClip);
-            if (Mathf.Abs(cam.nearClipPlane - n) < 1e-4f) return;
-            cam.nearClipPlane = n; nearClipCamera = cam; lastNearClip = n;
         }
 
         // everything posed from given values (LateUpdate: the aircraft's; the editor's review renders: test values)

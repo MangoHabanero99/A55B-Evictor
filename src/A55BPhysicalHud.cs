@@ -46,7 +46,7 @@ namespace A55BEvictor
             // our pointer, arc and max mark (2026-12-18), all turned about the wing's hinge
             public Transform input, command, dial, pointerT, tickT; public float angleMin0, angleMax0; public bool anglesSet;
             public MeshRenderer arc, redArc, pointer, tick; public Mesh arcMesh, redArcMesh, pointerMesh, tickMesh;
-            public float tipR, tipAngle0, trailOffset, arcR, full, remapLower, remapUpper = 1f;
+            public float tipR, tipAngle0, arcR, full, remapLower, remapUpper = 1f;
             // made once at patch time (review fixes, 2026-12-18): the wing's angle and limit, the labels' text and colour, the
             // label's letter bounds
             public Func<float> wingAngle, upperLimit; public Action<string> setLabel, setMax; public Func<Color> labelColour;
@@ -174,13 +174,12 @@ namespace A55BEvictor
             pw.bodyMesh = ArtQuad(sweepBodyGeo, k, side, out pw.bodyX);
             pw.body = ArtRenderer("A55B body art", frame, hingeF, Quaternion.identity, pw.bodyMesh, mat, tmpl.gameObject.layer, sweepBody, colour);
             pw.body.transform.SetSiblingIndex(pivot.GetSiblingIndex());
-            // the wing art's tip (the outer end, mid chord) and its trailing corner, from the hinge, in the frame, wings spread
+            // the wing art's tip (the outer end, mid chord), from the hinge, in the frame, wings spread
             float tipX = sweepWingTip.x, tipLe = sweepWingTip.y, tipTe = sweepWingTip.z;
             if (tipTe <= tipLe) { tipX = wx * .014f; tipLe = wy * .57f; tipTe = wy * .88f; }   // no measured tip: the art's outer end
             Vector2 TipF(float py) => new Vector2(side * (tipX - hx) * k, (hy - py) * k);
-            Vector2 tipC = TipF((tipLe + tipTe) * .5f), tipT = TipF(tipTe);
+            Vector2 tipC = TipF((tipLe + tipTe) * .5f);
             pw.tipR = tipC.magnitude; pw.tipAngle0 = Mathf.Atan2(tipC.y, tipC.x) * Mathf.Rad2Deg;
-            pw.trailOffset = Mathf.DeltaAngle(pw.tipAngle0, Mathf.Atan2(tipT.y, tipT.x) * Mathf.Rad2Deg);
             pw.arcR = pw.tipR * ArcRadius;
             pw.hingeF = hingeF;
             foreach (var sl in FindObjectsOfType<A55BSweepLimit>()) if (sl && ReferenceEquals(sl.swingWing, wingIf)) { pw.limit = sl; break; }
@@ -380,15 +379,17 @@ namespace A55BEvictor
                 }
                 // the dial: the most the wing may sweep now (full sweep when nothing limits it)
                 if (!pw.dial) continue;
+                if (pw.limit) { pw.full = pw.limit.FullDisplayAngle; pw.remapUpper = pw.limit.FullRemapUpper; }     // the limiter may start after the HUD
                 float allowed = limited ? m : pw.full;
-                if (Mathf.Abs(allowed - pw.lastM) > .05f)
+                if (!(Mathf.Abs(allowed - pw.lastM) <= .05f))     // written so that the first time (lastM is no number) counts: the arc was never made
                 {
                     pw.lastM = allowed;
                     float L = pw.tipR, R = pw.arcR;
                     RingMesh(pw.arcMesh, R - ArcWidth * L * .5f, R + ArcWidth * L * .5f, TipAngle(pw, pw.aMin), allowed - pw.aMin);
                     RingMesh(pw.redArcMesh, R - RedArcWidth * L * .5f, R + RedArcWidth * L * .5f, TipAngle(pw, allowed), Mathf.Max(0f, pw.full - allowed));
-                    // the sector: where the wing's trailing corner may not go, from the hinge out to the arc
-                    FanMesh(pw.sectorMesh, R, TipAngle(pw, allowed) + pw.trailOffset, Mathf.Max(0f, pw.full - allowed));
+                    // the sector: the arc's red part, filled in to the hinge (2026-12-28, pilot: "mismatching the red zone": it was laid out by the tip's
+                    // trailing corner, the arc and the arrow by the middle of the tip)
+                    FanMesh(pw.sectorMesh, R, TipAngle(pw, allowed), Mathf.Max(0f, pw.full - allowed));
                 }
                 // the arrow: where the tip will be for the game's command (through the controller's remap), held at the allowed sweep
                 float want = a;

@@ -309,7 +309,7 @@ namespace A55BEvictor
                 for (int s = 0; s < wing.Length; s++)
                 {
                     if (stopped[s]) continue;
-                    if (!anchor[s] || Gone(wing[s])) { Reset(s); stopped[s] = true; continue; }
+                    if (!anchor[s] || Gone(wing[s])) { Reset(s); Release(wing[s]); stopped[s] = true; continue; }
                     // off screen: nothing is posed, and the holds go to rest, so a pose worked out before the window was left
                     // (alt-tab, minimised) is never what is drawn on the first frame back; never a side whose holds carry physics
                     if (!followed && !sidePhysics[s] && s < watch.Length && watch[s] && !watch[s].isVisible) { if (!rested[s]) { Reset(s); rested[s] = true; } Unseen(s); continue; }
@@ -335,6 +335,11 @@ namespace A55BEvictor
             }
             catch (Exception e) { failed = true; Debug.LogWarning("A55BWingHold: wing hold stopped: " + e.Message); }
         }
+
+        // 2026-12-28 (pilot: "wing shows broken but is still attached"). The game also calls a part lost when it is 0.5 m off its place and turned
+        // 10 deg from its parent (AeroPart.CheckAttachment; a swept wing always is). That takes its lift but leaves the swing-wing hinge whole, so
+        // the wing flew on as a dead one. Lost is lost: the hinge goes, as AeroPart.BreakAllJoints does with the ordinary joints
+        static void Release(Component lost) { if (lost) foreach (var h in lost.GetComponents<HingeJoint>()) Destroy(h); }
 
         void Reset(int s)
         {

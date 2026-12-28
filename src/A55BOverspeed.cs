@@ -2,10 +2,10 @@
 // plane a bit"). The limit is an air pressure: Mach 1.5 at sea level (510 m/s, the game's speed of sound there is 340), and higher up
 // the speed that presses as hard, 510 / sqrt(density over sea level density). The warning is the game's own: its speed gauges flash
 // OVERSPEED, turn red and speak while Unit.speed is over their overspeedThreshold. Ours come with the AB-4's HUD extras (580 m/s on
-// the physical HUD, 2500, so never, on the legacy one); the lower of that and our limit is written, so the game's stays higher up.
+// the physical HUD, 2500, so never, on the legacy one); ours is written over it (pilot, 2026-12-27: "the overspeed warning is just always
+// on when ur flying high": the fixed 580 m/s is under Mach 2 at 9 km, where our limit is about 830).
 // The shake is the game's too (Aircraft.ShakeAircraft, as at the sound barrier): the cockpit view only, nothing pushes the aircraft.
-// Above our limit only, not above the gauge's: 580 m/s is an ordinary speed at 9 km.
-// Added by A55BScreens on the local pilot's aircraft. Nothing is searched for below WatchShare of the limit.
+// Added by A55BScreens on the local pilot's aircraft. Nothing is searched for below WatchShare of the sea level limit (408 m/s, before 580).
 using System;
 using System.Collections.Generic;
 using System.Reflection;
@@ -53,9 +53,9 @@ namespace A55BEvictor
             for (int i = gauges.Count - 1; i >= 0; i--)
             {
                 var g = gauges[i]; if (!g.gauge) { gauges.RemoveAt(i); continue; }
-                A55BFast.WriteFloat(g.limit, g.gauge, Mathf.Min(g.stock, limit));
+                A55BFast.WriteFloat(g.limit, g.gauge, limit);
             }
-            if (speed < limit * WatchShare) return;
+            if (speed < limitSea * WatchShare) return;
             if (Time.time >= nextLook) { nextLook = Time.time + LookEvery; Look(); }
             if (speed <= limit) return;
             float over = Mathf.Clamp01((speed / limit - 1f) / FullOver), dt = Time.fixedDeltaTime;

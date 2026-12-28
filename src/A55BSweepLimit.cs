@@ -66,7 +66,7 @@ namespace A55BEvictor
         /// <summary>True while wing stores hold the sweep short of full (A55BScreens shows the limit on the HUD and in the loadout menu).</summary>
         public bool Limited => bound && share < .999f;
         /// <summary>The leading-edge sweep at full sweep (the controller's display range before the limit).</summary>
-        public float FullDisplayAngle => dispMaxFull;
+        public float FullDisplayAngle => bound ? dispMaxFull : swingWing && Up(swingWing.GetType(), "displayAngleMax") is FieldInfo f ? FastRead.Float(f, swingWing) : 0f;     // the HUD asks before Bind (2026-12-27: it kept a 0, so the arrow stood still and there was no arc)
         /// <summary>The command at which the wing reaches full sweep with nothing limiting it (the controller's axisRemapUpper before the limit).</summary>
         public float FullRemapUpper => bound ? upperFull : 1f;
         /// <summary>The leading-edge sweep the stores allow now (FullDisplayAngle when nothing limits it).</summary>
@@ -131,10 +131,16 @@ namespace A55BEvictor
             int n = 0; foreach (var c in roundScratch) if (c && tRound.IsInstanceOfType(c)) n++;
             roundScratch.Clear(); return n;
         }
+        // 2026-12-28 (pilot: "the wings randomly "jump around" when dropping munitions"). A fired round stays on its store while it runs down its rail, and
+        // a rotary turns the rest to new places (MountedMissile.RailLaunch, RotaryIncrement). Measured in the middle of that, a round is not where the tables have
+        // it and counted as one big box: the limit tightened, the wing came forward, and at the next look it went back. Now a drop is measured once the
+        // stores have been quiet for Settle, which makes one move of a salvo, and can only free the wing; a store hung or reloaded counts at once
+        const float Settle = 1f; const int Looks = 5;
+        float settleAt = -1f; int looks; bool astray;     // astray: a round was not at one of its store's places, so it is still moving
         void Stations()
         {
             // anything changed on the stations (a store hung or dropped, a round fired)?
-            bool changed = false;
+            bool more = false, fewer = false;
             for (int s = 0; s < stations.Length; s++)
             {
                 var store = hps[s] == null ? null : FastRead.Object(fSpawned, hps[s]) as GameObject;
@@ -144,11 +150,17 @@ namespace A55BEvictor
                 // both wings, so the lost wing's stores would hold the other wing short
                 if (store && fHpPart != null && FastRead.Object(fHpPart, hps[s]) is Component hpPart && hpPart && A55BCompat.PartDetached(hpPart)) store = null;
                 int n = store ? Rounds(store) : 0;
-                if (store != lastStore[s] || n != lastCount[s]) { lastStore[s] = store; lastCount[s] = n; changed = true; }
+                if (store != lastStore[s] || n != lastCount[s]) { if (store && (store != lastStore[s] || n > lastCount[s])) more = true; else fewer = true; lastStore[s] = store; lastCount[s] = n; }
             }
-            if (!changed) return;
+            if (more) settleAt = -1f;
+            else
+            {
+                if (fewer) { settleAt = Time.time + Settle; looks = Looks; }
+                if (settleAt < 0f || Time.time < settleAt) return;
+            }
             Measure();
             float s1 = AllowedShare();
+            if (!more) { s1 = Mathf.Max(s1, share); settleAt = astray && --looks > 0 ? Time.time + Settle : -1f; }
             if (Mathf.Abs(s1 - share) < 1e-4f) return;
             share = s1; Apply();
         }
@@ -168,7 +180,7 @@ namespace A55BEvictor
         readonly List<GameObject> hadGone = new List<GameObject>();
         void Measure()
         {
-            groups.Clear(); gMin.Clear(); gMax.Clear();
+            groups.Clear(); gMin.Clear(); gMax.Clear(); astray = false;
             // 2026-12-18 (code review): forget the stores no longer hung (dropped, destroyed, rearmed), so hadRounds stays small
             foreach (var k in hadRounds.Keys) if (!k || Array.IndexOf(lastStore, k) < 0) hadGone.Add(k);
             foreach (var k in hadGone) hadRounds.Remove(k);
@@ -185,7 +197,7 @@ namespace A55BEvictor
                     foreach (var r in rounds)
                     {
                         int k = Nearest(e, store.transform.InverseTransformPoint(r.transform.position));
-                        if (k >= 0) AddRound(s, k); else AddBounds(s, r.transform);
+                        if (k >= 0) AddRound(s, k); else { AddBounds(s, r.transform); astray = true; }
                     }
                 }
                 else if (rounds.Length > 0) foreach (var r in rounds) AddBounds(s, r.transform);
