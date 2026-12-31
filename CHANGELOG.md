@@ -13,7 +13,7 @@ New Features
 - New loads: AGM-68 x4, AGM-99 x3, GBM-500LR x2, GPO-2P Auger x2 and AShM-300 on the glove pylons, GPO-500 x2 and PAB-250 x3 on the outer pylons
 - New throttle handles and landing gear lever
 - Deeper engine sound and a stronger afterburner outside, both softer in the cockpit, and a quieter radar lock tone
-- New default loadout
+- New default loadout, and a new loadout for the Depot Strike mission
 
 Bug Fixes
 - Weapons of one kind leave the outer pylons first, then the inner ones, and the bomb bays last

@@ -21,7 +21,7 @@
       "type": "addon",
       "gameVersion": "0.35.4",
       "downloadUrl": "https://github.com/MangoHabanero99/A55B-Evictor/releases/download/1.0.8/A-55B_Evictor_1.0.8.dll",
-      "hash": "sha256:a48cdbadbfe5f29d544639db29d725e6951b9006451ad1897203e09128c960a7",
+      "hash": "sha256:7752fdf659129f0bf9647e24cdb4bc0eaf5dc5dbdf4c7fb7d8ae64db241b9ac9",
       "extends": { "id": "com.nikkorap.blueprinter", "version": "2.2.0" },
       "dependencies": [
         { "id": "com.nikkorap.blueprinter", "version": "2.2.0" }
