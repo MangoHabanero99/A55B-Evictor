@@ -10,6 +10,7 @@ New Features
 - The flight info screen shows the keys for TFR and the fuel dump
 - Two new skins, Bare Metal and Woodland Stalker, and a cleaner finish on the others. Skins made for 1.0.0 and newer still fit
 - AGR-50: new rocket, and new pods with a launch door on each tube, including a 12-tube pod for the glove pylons
+- New loads: AGM-68 x4, AGM-99 x3, GBM-500LR x2, GPO-2P Auger x2 and AShM-300 on the glove pylons, GPO-500 x2 and PAB-250 x3 on the outer pylons
 - New throttle handles and landing gear lever
 - Deeper engine sound and a stronger afterburner outside, both softer in the cockpit, and a quieter radar lock tone
 - New default loadout
@@ -26,13 +27,10 @@ Balance Changes
 - Fuel: 12,000 kg (was 10,000). That lasts 50 minutes at full power without afterburner (was 42), or 20 minutes with it (was 17)
 - Maximum weight: 45 t (was 40 t)
 - AGR-50: top speed Mach 3.2 (was 3), armor penetration 2,100 (was 2,000), a 10-second motor (was 20), slightly less agile, $200K a round (was $150K)
+- The glove pylons carry the most now, and the pylons further out carry less. With the worst load the wings still sweep to 53 degrees (was 39)
 - Most you can carry of each weapon, all stations together:
-  - AGR-50: 48 (was 36)
-  - PAB-250: 54 (was 48)
-  - AShM-300: 5 (was 3)
-  - PAB-125: 74 (was 82)
-  - PAB-80LR: 64 (was 72)
-  - 30mm swivel gun (Aryx's weapon pack): 1, under the rear bay (was 2, on the glove pylons)
+  - More: AGR-50 48 (was 36), PAB-250 52 (was 48), GBM-500LR 12 (was 10), AShM-300 5 (was 3)
+  - Fewer: PAB-125 72 (was 82), PAB-80LR 62 (was 72), PAB-250LR 46 (was 48), AGM-68 30 (was 32), AAM-29 and AAM-36 12 each (was 14), MMR-S3 8 (was 10), and with Aryx's weapon pack one 30mm swivel gun, now under the rear bay (was 2 on the glove pylons)
 
 ## 1.0.7
 
