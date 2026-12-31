@@ -128,7 +128,7 @@ namespace A55BEvictor
                     Pose(s, shown[s]); posed[s] = shown[s];
                 }
             }
-            catch (Exception e) { failed = true; Debug.LogWarning("A55BWingFlex: wing flex stopped: " + e.Message); }
+            catch (Exception e) { failed = true; foreach (var n in nodes) if (n) { n.localPosition = Vector3.zero; n.localRotation = Quaternion.identity; } Debug.LogWarning("A55BWingFlex: wing flex stopped: " + e.Message); }
         }
 
         // every node of one side at a fraction of its limit flex (also used by the editor's Verify)

@@ -75,8 +75,11 @@ namespace A55BEvictor
         {
             // written on every damage event, even when unchanged, so it stands over the game's own write from the capsule alone
             float a = CrackAmount(); crackShown = a;
-            foreach (var r in crackGlass) if (r) r.material.SetFloat(CrackedId, a);
+            cracked = true; foreach (var r in crackGlass) if (r) r.material.SetFloat(CrackedId, a);
         }
+        // r.material above is a copy per pane; nobody else gives them back
+        bool cracked;
+        void OnDestroy() { if (cracked) foreach (var r in crackGlass) if (r) Destroy(r.material); }
 
         const BindingFlags Any = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
         FieldInfo fOpen, fInputs, fThrottle; Component aircraft; Rigidbody body;

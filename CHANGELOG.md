@@ -1,5 +1,39 @@
 # Changelog
 
+## 1.0.8
+
+Requires Nuclear Option 0.35 and Blueprinter 2.2.0 or newer.
+
+New Features
+- Fuel dump: hold the engine key (Toggle Engine) in flight to dump fuel and burn it behind the tail. It stops at 20% fuel and flares work less well while it burns
+- Voice calls for TFR and the fuel dump. Each can be turned off in the settings
+- The flight info screen shows the keys for TFR and the fuel dump
+- Two new skins, Bare Metal and Woodland Stalker, and a cleaner finish on the others. Skins made for 1.0.0 and newer still fit
+- AGR-50: new rocket, and new pods with a launch door on each tube, including a 12-tube pod for the glove pylons
+- New throttle handles and landing gear lever
+- Deeper engine sound and a stronger afterburner outside, both softer in the cockpit, and a quieter radar lock tone
+- New default loadout
+
+Bug Fixes
+- Weapons of one kind leave the outer pylons first, then the inner ones, and the bomb bays last
+- The AGR-50's aiming circle on the 3D HUD has its right size, and its range ring fills with distance
+- The stores page shows LOST for a pylon that has broken off
+- The gear lever flips when you use it instead of creeping along with the legs
+- The flight assist message says Flight Assist, not Stability Assist
+- Gaps at the 25mm and 76mm guns, stray lines on the skins, and a canopy frame that looked paper-thin from outside
+
+Balance Changes
+- Fuel: 12,000 kg (was 10,000). That lasts 50 minutes at full power without afterburner (was 42), or 20 minutes with it (was 17)
+- Maximum weight: 45 t (was 40 t)
+- AGR-50: top speed Mach 3.2 (was 3), armor penetration 2,100 (was 2,000), a 10-second motor (was 20), slightly less agile, $200K a round (was $150K)
+- Most you can carry of each weapon, all stations together:
+  - AGR-50: 48 (was 36)
+  - PAB-250: 54 (was 48)
+  - AShM-300: 5 (was 3)
+  - PAB-125: 74 (was 82)
+  - PAB-80LR: 64 (was 72)
+  - 30mm swivel gun (Aryx's weapon pack): 1, under the rear bay (was 2, on the glove pylons)
+
 ## 1.0.7
 
 Requires Nuclear Option 0.35 and Blueprinter 2.2.0 or newer.

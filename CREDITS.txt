@@ -13,6 +13,10 @@ The mod ships only a rasterised glyph sheet (Textures/A55B_TelemetryGlyphs.png, 
 build-scripts-0.3.3/evictor/draw_a55b_telemetry_glyphs.ps1), not the font itself. The sheet stays under the OFL and is not
 covered by the mod's "all rights reserved" terms for its aircraft art.
 
+TFR and fuel dump callouts ("TFR on", "TFR off", "TFR standby", "fuel dump on", "fuel dump off") - synthetic speech made with Kokoro-82M by hexgrad
+(https://huggingface.co/hexgrad/Kokoro-82M), voice af_sarah, Apache License 2.0. No game or recorded voice is in them.
+The fuel dump's light-up sound is original, synthesised from noise and a falling tone.
+
 AGR-50 Heart Piercer launch sounds (the "phtunk" and the motor bark) - original, synthesised for these mods from noise and
 sine tones by build-scripts-0.3.3/agr50_sounds.py; no third-party or game audio.
 

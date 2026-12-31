@@ -17,13 +17,13 @@ namespace A55BEvictor
     {
         const BindingFlags Any = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
         const string Effect = "ScreenSpaceAmbientOcclusion";
-        static object owner; static bool failed; static RenderPipelineAsset seen;
+        static object owner; static readonly A55BTries tries = new A55BTries(); static RenderPipelineAsset seen;
         static readonly List<UnityEngine.Object> switched = new List<UnityEngine.Object>(); static MethodInfo setActive; static PropertyInfo isActive;
 
         internal static void Keep(object who, bool inCockpit)
         {
             if (!inCockpit) { Release(who); return; }
-            if (failed) return;
+            if (tries.Resting) return;
             var asset = GraphicsSettings.currentRenderPipeline; if (!asset) return;
             if (owner != null && ReferenceEquals(asset, seen)) { owner = who; return; }
             try
@@ -43,7 +43,7 @@ namespace A55BEvictor
                     }
                 }
             }
-            catch (Exception e) { failed = true; Back(); owner = null; Debug.LogWarning("A-55B: the cockpit keeps the game's screen shading: " + e.Message); }
+            catch (Exception e) { Back(); owner = null; tries.Failed("A-55B: the cockpit keeps the game's screen shading: " + e.Message); }
         }
 
         internal static void Release(object who) { if (owner == null || !ReferenceEquals(owner, who)) return; owner = null; Back(); }

@@ -51,6 +51,8 @@ namespace A55BEvictor
         internal bool FlyByWireOn() { var f = Fbw; return f != null && FastRead.Bool(fFbwOn, f); }
         internal bool GearDown => FastRead.Bool(fGear, aircraft);
         internal float RadarAltitude => FastRead.Float(fRadarAlt, aircraft);
+        // aircraft that spawn together scan in different physics steps (review of 2026-12-30: ten of them scanned in the same one): the second scan comes a little early, each in turn
+        static int made; readonly float late = made++ % 5 * A55BTfrScan.Every / 5f;
         internal void Reset() { scanAt = -1f; haveLast = false; law.Reset(); }
 
         float climb;
@@ -73,7 +75,7 @@ namespace A55BEvictor
 
             float sea = seaLevel(); var at = transform.position;
             travelled += vg * dt;
-            if (scanAt < 0f || Time.fixedTime - scanAt >= A55BTfrScan.Every - .001f) { Scan(at, heading, vg, sea, clearance); scanAt = Time.fixedTime; travelled = 0f; }
+            if (scanAt < 0f || Time.fixedTime - scanAt >= A55BTfrScan.Every - .001f) { Scan(at, heading, vg, sea, clearance); scanAt = Time.fixedTime - (scanAt < 0f ? late : 0f); travelled = 0f; }
 
             var fbw = Fbw; float corner = Mathf.Max(50f, FastRead.Float(fCorner, fbw, 205f)), limit = Mathf.Max(1f, FastRead.Float(fLimit, fbw, 8.5f));
             Q = speed * speed * FastRead.Float(fDensity, aircraft, 1.225f) / (corner * corner * 1.225f);

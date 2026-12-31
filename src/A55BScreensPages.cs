@@ -73,8 +73,8 @@ namespace A55BEvictor
         // the throttle at which the first reheat stage lights (Afterburner.throttleStart)
         float ReheatFrom()
         {
-            float from = 1f; var type = Type.GetType("JetNozzle, Assembly-CSharp");
-            if (type != null) foreach (var n in GetComponentsInChildren(type, true)) if (Get(n, "afterburners") is Array stages) foreach (var s in stages) if (Get(s, "throttleStart") is float t && t > .1f) from = Mathf.Min(from, t);
+            float from = 1f;      // the aircraft's own list: the engines leave the root when their physics start
+            if (aircraft && Get(aircraft, "nozzles") is Component[] all) foreach (var n in all) if (n && Get(n, "afterburners") is Array stages) foreach (var s in stages) if (Get(s, "throttleStart") is float t && t > .1f) from = Mathf.Min(from, t);
             return from < 1f ? from : .9f;
         }
         // the game's ring picture and range numbers off: drawn sharp on our page

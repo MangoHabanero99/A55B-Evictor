@@ -88,8 +88,7 @@ namespace A55BEvictor
             catch (System.Exception e) { Debug.LogWarning("A-55B 0.35 audio repair failed: " + e.Message); }
             try
             {
-                int lamps = A55BCompat.RepairWarningLights(aircraft), slots = A55BCompat.FillGlassTextures(aircraft);
-                if (lamps + slots > 0) Debug.Log("A-55B 0.35 cockpit: " + lamps + " terrain-warning lamp stand-ins, " + slots + " glass texture slots filled from stock.");
+                A55BCompat.RepairWarningLights(aircraft); A55BCompat.FillGlassTextures(aircraft);
             }
             catch (System.Exception e) { Debug.LogWarning("A-55B 0.35 cockpit repair failed: " + e.Message); }
         }
@@ -232,16 +231,13 @@ namespace A55BEvictor
                     if (remote || !A55BFast.FieldProperty(fJobFields, pIsCreated, p, false)) { waiting++; continue; }
                     fArm.SetValue(p, Vector3.zero); moved++;   // once per part
                 }
-                liftArmsMoved += moved;
                 if (waiting == 0 || remote || Time.time - liftArmsStart > LiftArmGiveUp)
                 {
                     liftArmsDone = true;
-                    if (liftArmsMoved > 0) Debug.Log($"A-55B 0.35 lift arm: {liftArmsMoved} lifting parts keep their arm in the aero job and push at their aerodynamic centre in Simplified physics" + (waiting > 0 ? $"; {waiting} without a job left as authored." : "."));
                 }
             }
             catch (System.Exception e) { liftArmsDone = true; Debug.LogWarning("A-55B 0.35 lift arm failed: " + e.Message); }
         }
-        int liftArmsMoved;
 
         public int IgnoreSelf()
         {

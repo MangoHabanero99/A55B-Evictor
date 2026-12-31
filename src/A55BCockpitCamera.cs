@@ -19,16 +19,16 @@ namespace A55BEvictor
         const int Cockpit = 3, Both = 14; const float Reach = 5f, LookEvery = 1f;      // m, the game's cockpit camera's far clip; s, for pages and lamps made later
         const BindingFlags Any = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
         static readonly Dictionary<GameObject, int> was = new Dictionary<GameObject, int>(); static readonly HashSet<Transform> inside = new HashSet<Transform>(); static readonly List<Renderer> found = new List<Renderer>(512); static readonly List<Material> materials = new List<Material>();
-        static object owner; static float next; static bool failed;
+        static object owner; static float next; static readonly A55BTries tries = new A55BTries();
 
         /// <summary>Each frame, after the view is known. eye: the main camera while this plane's cockpit is looked from, else null.</summary>
         internal static void Keep(object who, Component aircraft, Camera eye)
         {
             if (!eye || !aircraft) { Release(who); return; }
-            if (failed) return; if (!ReferenceEquals(owner, who)) { Back(); owner = who; next = 0f; }
+            if (tries.Resting) return; if (!ReferenceEquals(owner, who)) { Back(); owner = who; next = 0f; }
             if (Time.unscaledTime < next) return; next = Time.unscaledTime + LookEvery;
-            try { Move(aircraft, eye.transform.position); }
-            catch (Exception e) { failed = true; Back(); owner = null; Debug.LogWarning(LogName + " the cockpit stays on the main camera: " + e.Message); }
+            try { Move(aircraft, eye.transform.position); tries.Worked(); }
+            catch (Exception e) { Back(); owner = null; tries.Failed(LogName + " the cockpit stays on the main camera: " + e.Message); }
         }
         internal static void Release(object who) { if (owner == null || !ReferenceEquals(owner, who)) return; owner = null; Back(); }
         static void Back() { foreach (var x in was) if (x.Key) x.Key.layer = x.Value; was.Clear(); }

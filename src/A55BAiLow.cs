@@ -84,7 +84,7 @@ namespace A55BEvictor
                 enabled = false; if (!warned) { warned = true; Debug.LogWarning("A-55B AI: one aircraft flies as the game's own: " + e.Message); }
             }
         }
-        static bool warned; static int made;
+        static bool warned; static int made; int errors;
         void Stop(Exception e) { broken = true; enabled = false; ByFilter.Clear(); Debug.LogWarning("A-55B AI: flies as the game's own from here: " + e.Message); }
         void OnDestroy() { if (core != null && ByFilter.TryGetValue(core.Filter, out var me) && ReferenceEquals(me, this)) ByFilter.Remove(core.Filter); }
 
@@ -95,7 +95,7 @@ namespace A55BEvictor
             try { if (!Fly(inputs, body)) flying = false; }
             catch (Exception e)
             {
-                flying = false; if (core != null) ByFilter.Remove(core.Filter);
+                flying = false; if (++errors >= 5 && core != null) ByFilter.Remove(core.Filter);      // the game's autopilot flies this step; for good after five errors
                 if (!warned) { warned = true; Debug.LogWarning("A-55B AI: one aircraft flies as the game's own from here: " + e.Message); }
             }
         }

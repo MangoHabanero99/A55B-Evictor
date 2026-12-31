@@ -82,8 +82,8 @@ namespace A55BEvictor
         // the mission clock (the dash has one) and the time to BINGO behind the time left; amber still marks low fuel and a dead engine.
         static readonly (int col, float y, string label)[] Rows =
         {
-            (0, 18.4f, "TOTAL"), (0, 30.4f, "FUEL"), (0, 42.4f, "MUNITIONS"), (0, 54.4f, "TIME LEFT"), (0, 66.4f, "FLOW"), (0, 78.4f, "T/W"),
-            (1, 18.4f, "TGT RANGE"), (1, 30.4f, "LSR RANGE"), (1, 42.4f, "Ps"), (1, 54.4f, "STALL"), (1, 66.4f, "DRAG"), (1, 78.4f, "STATUS"),   // 2026-12-22, after flying it: "add munitions weight on left side, status on right side at bottom"
+            (0, 28.8f, "TOTAL"), (0, 39.2f, "FUEL"), (0, 49.6f, "MUNITIONS"), (0, 60.0f, "TIME LEFT"), (0, 70.4f, "FLOW"), (0, 80.8f, "T/W"),
+            (1, 28.8f, "TGT RANGE"), (1, 39.2f, "LSR RANGE"), (1, 49.6f, "Ps"), (1, 60.0f, "STALL"), (1, 70.4f, "DRAG"), (1, 80.8f, "STATUS"),   // 2026-12-22, after flying it: "add munitions weight on left side, status on right side at bottom"
         };
         const float Left0 = 5f, Left1 = 71f, Right0 = 79f, Right1 = 145f;
 
@@ -127,7 +127,7 @@ namespace A55BEvictor
             bool test = boot != A55BBoot.Ready;
             if (live.activeSelf == test) { live.SetActive(!test); selfTest.r.gameObject.SetActive(test); fuelLog.Clear(); nextText = 0f; }
             if (test) { Write(selfTest, Mathf.Repeat(Time.time, .8f) < .5f ? "TELEMETRY COMPUTER SELF TEST" : "", Bright); return; }
-            if (Time.time >= nextFuel) { nextFuel = Time.time + 1f; fuelLog.Enqueue((Time.time, Fuel())); while (fuelLog.Count > 1 && Time.time - fuelLog.Peek().t > FlowWindow) fuelLog.Dequeue(); }
+            if (Time.time >= nextFuel) { nextFuel = Time.time + 1f; KeyTexts(); fuelLog.Enqueue((Time.time, Fuel())); while (fuelLog.Count > 1 && Time.time - fuelLog.Peek().t > FlowWindow) fuelLog.Dequeue(); }
             if (Time.time >= nextText) { nextText = Time.time + textEvery; try { Refresh(); } catch (Exception e) { failed = true; Debug.LogWarning("A55BTelemetry: stopped, the last figures stay: " + e.Message); } }
         }
 
@@ -241,8 +241,8 @@ namespace A55BEvictor
             float weight = Mathf.Max(1f, gross * 9.81f);
             Value("T/W", $"{(dry / weight).ToString("0.00", CultureInfo.InvariantCulture)} / {(wet / weight).ToString("0.00", CultureInfo.InvariantCulture)}", dead > 0 ? Amber : Bright);
             Write(sweep, limit && limit.Limited ? $"MAX SWEEP {Mathf.FloorToInt(limit.AllowedDisplayAngle)}\u00b0" : "", Amber);
-            bool held = limit && limit.Limited;     // status: the worst of what this page watches
-            Value("STATUS", dead > 0 ? "ENGINE OUT" : low ? "BINGO FUEL" : held ? "SWEEP LIMIT" : "NORMAL", dead > 0 ? Red : low || held ? Amber : Bright);
+            bool dumping = dump && dump.Dumping, held = limit && limit.Limited;     // status: the worst of what this page watches
+            Value("STATUS", dead > 0 ? "ENGINE OUT" : dumping ? "FUEL DUMP" : low ? "BINGO FUEL" : held ? "SWEEP LIMIT" : "NORMAL", dead > 0 ? Red : dumping || low || held ? Amber : Bright);
             // stores drag
             Value("DRAG", "DI " + Mathf.RoundToInt(drag * 100f), Bright);
             // energy and stall
@@ -303,9 +303,35 @@ namespace A55BEvictor
             l.mesh.vertices = l.v; l.mesh.uv = l.uv;
         }
 
+        // ---------------------------------------------------------------- the two lines about keys
+        // the game's name of the action, and what holding it does; one line each
+        static readonly (string action, string does)[] KeyLines = { ("Flight Assist", "TOGGLE TFR"), ("Toggle Engine", "DUMP FUEL") };
+        readonly Line[] keyLines = new Line[KeyLines.Length]; readonly string[] keyNow = new string[KeyLines.Length]; A55BFuelDump dump;
+        void KeyTexts() { for (int i = 0; i < KeyLines.Length; i++) if (keyLines[i] != null) Write(keyLines[i], $"HOLD {keyNow[i] = KeyOf(KeyLines[i].action) ?? keyNow[i] ?? KeyLines[i].action.ToUpperInvariant()} TO {KeyLines[i].does}", Label); }
+        /// <summary>The key or button set for an action, or two (keyboard and joystick), from the bindings the game's own prompts read (VoteKickUI); null while it has none or the game has the keys switched off.</summary>
+        string KeyOf(string action)
+        {
+            try
+            {
+                object player = aircraft.GetType().Assembly.GetType("GameManager", false)?.GetField("playerInput", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)?.GetValue(null);
+                object Of(object o, string n) => o?.GetType().GetProperty(n)?.GetValue(o) ?? o?.GetType().GetField(n)?.GetValue(o);
+                object maps = Of(Of(player, "controllers"), "maps"); var found = new List<(string device, string key)>();
+                if (maps?.GetType().GetMethod("ElementMapsWithAction", new[] { typeof(string), typeof(bool) })?.Invoke(maps, new object[] { action, true }) is IEnumerable all)
+                    foreach (var map in all)
+                        if (Of(map, "elementIdentifierName") is string key && key.Trim().Length > 0 && !found.Exists(q => q.key == key)) found.Add((Of(Of(map, "controllerMap"), "controllerType")?.ToString(), key));
+                if (found.Count == 0) return null;
+                int other = found.FindIndex(q => q.device != found[0].device); if (other < 0 && found.Count > 1) other = 1;      // two at most: one a device, else the first two
+                string Shown(int k) => "[" + found[k].key.Trim().ToUpperInvariant() + "]";
+                return other > 0 ? Shown(0) + " OR " + Shown(other) : Shown(0);
+            }
+            catch (Exception) { }
+            return null;
+        }
+
         // ---------------------------------------------------------------- the page
         void Build()
         {
+            TryGetComponent(out dump);
             if (!textMaterial || !lineMaterial) throw new Exception("no text or line material");
             var pg = new GameObject("A55B telemetry page"); pg.layer = anchor.gameObject.layer;
             page = pg.transform; page.SetParent(anchor, false);
@@ -313,14 +339,18 @@ namespace A55BEvictor
             block = new MaterialPropertyBlock();
             Quads(page, "backing", new List<Vector4> { new Vector4(0, 0, W, H) }, 0f, Color.black);   // pilot, 2026-12-21: "get rid of the subtle green background"
             float S(float h) => h;   // a text's nominal height (mm); it shrinks to its box if its words are too long
-            title = Text(page, "title", Left0, 4f, 66, 8f, 513, Bright, "FLIGHT TELEMETRY", S(7.6f));
+            // pilot, 2026-12-30: "add a text line ... that says hold flight assist to toggle TFR", "it should sit between the map and the flight info panel"
+            // later that day: the fuel dump's under it, and both name the key the player has set ("X would replace depending on the key the player sets it to")
+            for (int i = 0; i < KeyLines.Length; i++) keyLines[i] = Text(page, KeyLines[i].action + " key", Left0, 2.2f + 6.3f * i, Right1 - Left0, 6.2f, 514, Label, "", S(5.6f), capacity: 72);
+            KeyTexts();
+            title = Text(page, "title", Left0, 17.2f, 66, 8f, 513, Bright, "FLIGHT TELEMETRY", S(7.6f));
             selfTest = Text(page, "self test", Left0, 41, W - 2 * Left0, 8, 514, Bright, "", S(7f)); selfTest.r.gameObject.SetActive(false);
             var lv = new GameObject("live"); lv.layer = pg.layer; live = lv; lv.transform.SetParent(page, false);
             var root = lv.transform;
             // pilot, 2026-12-22: "something on the screen there saying max wing sweep limited due to munitions": in the header, only while
             // the wing stores hold the sweep short (A55BSweepLimit), with the leading-edge angle they allow
             foreach (var sl in GetComponents<A55BSweepLimit>()) if (sl) { limit = sl; break; }
-            sweep = Text(root, "sweep limit", Right0, 4.4f, Right1 - Right0, 8f, 516, Amber, "", S(RowText));
+            sweep = Text(root, "sweep limit", Right0, 17.6f, Right1 - Right0, 8f, 516, Amber, "", S(RowText));
             values = new Line[Rows.Length];
             for (int i = 0; i < Rows.Length; i++)
             {
@@ -330,8 +360,8 @@ namespace A55BEvictor
             }
             // rules, the divider, the CG bar's outline and quarter marks: one mesh
             var q = new List<Vector4>();   // x0, y0, x1, y1 (mm from the top-left)
-            q.Add(new Vector4(Left0, 14f, Right1, 14.4f));
-            q.Add(new Vector4(74.8f, 18, 75.2f, 87));
+            q.Add(new Vector4(Left0, 15.4f, Right1, 15.8f)); q.Add(new Vector4(Left0, 25.8f, Right1, 26.2f));
+            q.Add(new Vector4(74.8f, 28.4f, 75.2f, 87.4f));
             rules = Quads(root, "rules", q, -.7f, A55BTheme.Tint(Rule));
             // the game's own low-fuel share (AircraftParameters.lowFuelThreshold), if it is one
             try

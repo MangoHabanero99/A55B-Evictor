@@ -79,7 +79,7 @@ namespace A55BEvictor
         // cannot be read (not decompressed in memory) the two voices stay. A second shot sooner than minShotGap is not played.
         public float loudGain = 2f, ceiling = .89f, knee = .5f, minShotGap = .3f;
 
-        AudioClip[] loud; float lastShot = -10f; static bool reported;
+        AudioClip[] loud; float lastShot = -10f;
         // one louder copy per game clip, shared by every A-55B cannon (AI copies included)
         static readonly System.Collections.Generic.Dictionary<AudioClip, AudioClip> Loud = new System.Collections.Generic.Dictionary<AudioClip, AudioClip>();
 
@@ -87,7 +87,6 @@ namespace A55BEvictor
         {
             int pairs = shotPairs.Length / 2;
             loud = new AudioClip[pairs];
-            string report = "";
             for (int k = 0; k < pairs; k++)
             {
                 var s = shotPairs[2 * k]; var c = s ? s.clip : null;
@@ -96,22 +95,16 @@ namespace A55BEvictor
                 if (c.loadState == AudioDataLoadState.Unloaded) c.LoadAudioData();
                 for (float t = 0; c.loadState == AudioDataLoadState.Loading && t < 10f; t += Time.unscaledDeltaTime) yield return null;
                 var d = new float[c.samples * c.channels];
-                if (c.loadState != AudioDataLoadState.Loaded || !c.GetData(d, 0)) { report += $" {c.name}: kept two voices ({c.loadType});"; continue; }
-                float peak = 0f; foreach (var x in d) peak = Mathf.Max(peak, Mathf.Abs(x));
-                float top = 0f;
+                if (c.loadState != AudioDataLoadState.Loaded || !c.GetData(d, 0)) continue;
                 for (int i = 0; i < d.Length; i++)
                 {
                     float y = d[i] * loudGain, a = Mathf.Abs(y);
                     if (a > knee) a = knee + (ceiling - knee) * (float)System.Math.Tanh((a - knee) / (ceiling - knee));
-                    d[i] = Mathf.Sign(y) * a; top = Mathf.Max(top, a);
+                    d[i] = Mathf.Sign(y) * a;
                 }
                 var l = AudioClip.Create(c.name + " x" + loudGain, c.samples, c.channels, c.frequency, false);
                 l.SetData(d, 0); loud[k] = l; Loud[c] = l;
-                report += $" {c.name}: peak {20 * Mathf.Log10(Mathf.Max(peak, 1e-6f)):F1} dBFS, x{loudGain} -> {20 * Mathf.Log10(Mathf.Max(top, 1e-6f)):F1} dBFS on one voice;";
             }
-            // once per session (bind report); 2026-12-18 (code review): a clip that cannot be read is not cached, so its line came
-            // again with every cannon spawned (every AI A-55B); now the line is written by the first cannon only
-            if (report.Length > 0 && !reported) { reported = true; Debug.Log("A55BGunFx: 76mm shot sound" + report); }
         }
 
         void Shot()

@@ -30,7 +30,7 @@ namespace A55BEvictor
 
         const BindingFlags Any = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
         static readonly int BaseColorId = Shader.PropertyToID("_BaseColor"), BaseMapId = Shader.PropertyToID("_BaseMap"), BaseMapStId = Shader.PropertyToID("_BaseMap_ST");
-        A55BLivery livery; Texture inkFor; bool inked, failed; static bool told; float next;
+        A55BLivery livery; Texture inkFor; bool inked, failed; float next;
         Component unit; bool unitLooked; PropertyInfo pHQ; FieldInfo fFaction; UnityEngine.Object shownFaction;
         MaterialPropertyBlock block;
 
@@ -70,12 +70,12 @@ namespace A55BEvictor
         // the ink per skin texture, measured once: a small copy of the skin is drawn and read back, since a game texture cannot be read itself
         const int InkCopy = 512;
         static readonly System.Collections.Generic.Dictionary<int, bool> DarkInk = new System.Collections.Generic.Dictionary<int, bool>();
-        static bool inkFailed;
+        static readonly A55BTries inkTries = new A55BTries();
         bool Measured(Texture tex, out Color ink)
         {
             ink = defaultInk;
             if (DarkInk.TryGetValue(tex.GetInstanceID(), out var dark)) { ink = dark ? Color.black : Color.white; return true; }
-            if (inkFailed || inkPoints.Length == 0 || SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) return false;
+            if (inkTries.Resting || inkPoints.Length == 0 || SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) return false;
             var prev = RenderTexture.active; RenderTexture tmp = null; Texture2D read = null;
             try
             {
@@ -89,10 +89,10 @@ namespace A55BEvictor
                     Color c = px[Mathf.Clamp((int)(p.y * InkCopy), 0, InkCopy - 1) * InkCopy + Mathf.Clamp((int)(p.x * InkCopy), 0, InkCopy - 1)]; c = c.linear;
                     sum += .2126 * c.r + .7152 * c.g + .0722 * c.b;
                 }
-                dark = sum / inkPoints.Length > inkSplit; DarkInk[tex.GetInstanceID()] = dark; ink = dark ? Color.black : Color.white;
+                dark = sum / inkPoints.Length > inkSplit; DarkInk[tex.GetInstanceID()] = dark; ink = dark ? Color.black : Color.white; inkTries.Worked();
                 return true;
             }
-            catch (Exception e) { inkFailed = true; Debug.LogWarning("A55BFinMarks: lettering keeps the listed ink: " + e.Message); return false; }
+            catch (Exception e) { inkTries.Failed("A55BFinMarks: lettering keeps the listed ink: " + e.Message); return false; }
             finally { RenderTexture.active = prev; if (tmp) RenderTexture.ReleaseTemporary(tmp); if (read) Destroy(read); }
         }
 
@@ -123,8 +123,6 @@ namespace A55BEvictor
                 r.enabled = true;
             }
             shownFaction = faction;
-            // once per session (2026-12-18, code review: it was once per aircraft, a line for every AI A-55B spawned)
-            if (!told) { told = true; Debug.Log("A55BFinMarks: fin emblem shows " + sprite.name + " (" + faction.name + ")"); }
         }
 
         // Natural proportions (pilot, 2026-12-17: "PALA logo looks fine, but the BDF logo looks stretched. It should be its natural

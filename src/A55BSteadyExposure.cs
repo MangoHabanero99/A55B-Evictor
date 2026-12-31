@@ -16,13 +16,13 @@ namespace A55BEvictor
     {
         const float SettleSeconds = .6f;
         const BindingFlags Any = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
-        static bool looked, failed; static FieldInfo fAdjust, fLights, fPost, fMin, fMax, fSense; static MethodInfo mAmbient; static Type tCamera, tLevel;
+        static bool looked; static readonly A55BTries tries = new A55BTries(); static FieldInfo fAdjust, fLights, fPost, fMin, fMax, fSense; static MethodInfo mAmbient; static Type tCamera, tLevel;
         static object parameter; static Func<float> get; static Action<float> set; static Func<float> ambient; static UnityEngine.Object camera, level;
         static float held, speed, nextFind; static bool holding;
 
         internal static void Keep(bool inCockpit)
         {
-            if (failed) return;
+            if (tries.Resting) return;
             if (!inCockpit) { holding = false; return; }
             try
             {
@@ -35,9 +35,9 @@ namespace A55BEvictor
                 if (float.IsNaN(target)) return;
                 if (!holding) { holding = true; held = get(); speed = 0f; }
                 held = Mathf.SmoothDamp(held, target, ref speed, SettleSeconds, 10f, Time.unscaledDeltaTime);
-                set(held);
+                set(held); tries.Worked();
             }
-            catch (Exception e) { failed = true; Debug.LogWarning("A-55B: the cockpit picture's exposure stays the game's: " + e.Message); }
+            catch (Exception e) { looked = holding = false; tries.Failed("A-55B: the cockpit picture's exposure stays the game's: " + e.Message); }
         }
 
         static void Look()

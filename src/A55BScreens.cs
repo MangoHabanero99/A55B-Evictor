@@ -53,12 +53,13 @@ namespace A55BEvictor
         public Sprite[] partSprites = new Sprite[0];         // their fills (the damage panel's)
         public Vector4[] partRects = new Vector4[0];         // their rectangles in the square art, 0..1 from its top-left: x0, y0, x1, y1
         public Sprite outline;                               // the airframe outline (the damage panel's)
-        public float textEvery = .25f, mapEvery = .05f;      // mapEvery: the map's icons (the map itself follows us every frame)
+        public float textEvery = .25f, mapEvery = .2f;      // mapEvery: the map's icons (the map itself follows us every frame); .05 until the review of 2026-12-30: costly with many units
         public float emission = 1.1f;                        // the faces' glow once they have a picture (the material is dark)
         public float mapRangeMetres = 40000f;                // the map face, top to bottom
         public float mapOwnIcon = .085f;                     // our icon's size, share of the map face's height
         public float cameraCrop = 1f;                        // camera window: 0 = the whole picture (bands), 1 = the face filled (sides cropped)
         public UnityEngine.Object bootVideo;                 // 0.35 boot: our wireframe turntable (a VideoClip, a55b_boot_video.py), set by the builder
+        public AudioClip[] tfrVoice = new AudioClip[0];      // "TFR on", "TFR off", "TFR standby" (A55BTfr speaks them; it is added at run time, so they are wired here)
 
         const BindingFlags Any = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
         const BindingFlags AnyStatic = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
@@ -320,7 +321,6 @@ namespace A55BEvictor
             TfrSetup();
             PagesSetup();
             ready = true;
-            Debug.Log("A55BScreens: bound to the game's tac screen" + (eng ? "" : ", no engine rows") + (masksMissing ? ", regions not clipped" : ""));
         }
 
         // ---- a failed setup: what it had moved off the game's tac screen goes back, and our camera and texture go
@@ -444,7 +444,7 @@ namespace A55BEvictor
             string video = "no video";
             if (tVideo != null)
             {
-                vPlayer = vgo.AddComponent(tVideo);
+                var pgo = new GameObject("A55B boot video player"); pgo.SetActive(false); pgo.transform.SetParent(tac.transform, false); pgo.AddComponent<A55BBootPicture>().picture = vgo; vgo.SetActive(false); vPlayer = pgo.AddComponent(tVideo);      // B51
                 // play on awake: the game's BootHandler never calls Play(), it only switches the player's object on (0.35 IL, ShowBootSequenceInner);
                 // the object is inactive until then, so the clip starts exactly when the boot text does
                 SetProp(vPlayer, "playOnAwake", true); SetProp(vPlayer, "isLooping", false);
@@ -698,10 +698,10 @@ namespace A55BEvictor
             var go = new GameObject("A55B " + name, typeof(RectTransform)); go.layer = root.gameObject.layer;
             var t = (RectTransform)go.transform; t.SetParent(root, false);
             t.anchorMin = t.anchorMax = new Vector2(0, 1); t.pivot = new Vector2(0, 1); t.anchoredPosition = new Vector2(r.x, -r.y); t.sizeDelta = r.size;
-            if (rectMask != null) go.AddComponent(rectMask); else masksMissing = true;
+            if (rectMask != null) go.AddComponent(rectMask);
             return t;
         }
-        Type rectMask; bool masksMissing;
+        Type rectMask;
         static void SetLayer(Transform t, int layer) { foreach (var x in t.GetComponentsInChildren<Transform>(true)) x.gameObject.layer = layer; }
         // a stock panel scaled to fit a part of a region (fractions of the region, from its top-left), keeping its shape
         static void Place(Transform t, RectTransform region, Rect frac, float fill)
@@ -939,7 +939,6 @@ namespace A55BEvictor
                 if (d.depthBufferBits == 0) d.depthBufferBits = 24;   // Unity 6 render graph: a camera output needs a depth buffer
                 camTex = new RenderTexture(d) { name = "A55B target camera", filterMode = stockCamTex.filterMode, wrapMode = stockCamTex.wrapMode };
                 camTex.Create();
-                Debug.Log("A55BScreens: target camera draws at the face's shape");
             }
             if (!camTexWatching) { Application.logMessageReceived += CamTexLog; camTexWatching = true; }
             camTexLastFrame = Time.frameCount;
@@ -1064,17 +1063,29 @@ namespace A55BEvictor
             var weapon = mount.GetType().Assembly.GetType("Weapon", false); var prefab = Get(mount, "prefab") as GameObject;
             return armedMounts[mount] = weapon == null || !prefab || prefab.GetComponentInChildren(weapon, true);
         }
+        // a hardpoint whose part broke off, with everything that hung from it
+        MethodInfo isDetached;
+        bool PartLost(object hp)
+        {
+            var part = Get(hp, "part") as Component; if (!part) return true;
+            if (isDetached == null) isDetached = part.GetType().GetMethod("IsDetached", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null, Type.EmptyTypes, null);
+            return isDetached != null && isDetached.Invoke(part, null) is bool gone && gone;
+        }
         (string store, int ammo, bool mounted, bool armed) SetState(object set)
         {
             var mount = A55BCompat.MountOf(Get(set, "mount") ?? Get(set, "weaponMount"));   // 0.35: Loadout.Mount; 0.34.6: WeaponMount
             if (!mount) return ("EMPTY", 0, false, true);
             string name = Get(mount, "mountName") as string; var info = Get(mount, "info") as UnityEngine.Object;
             if (info && Get(info, "shortName") is string sn && sn.Length > 0) name = sn;
-            int ammo = 0; var byIndex = Get(weaponManager, "HardpointsIndexes") as IDictionary;
+            int ammo = 0, left = 0; var byIndex = Get(weaponManager, "HardpointsIndexes") as IDictionary;
             if (Get(set, "hardpoints") is IList hps && byIndex != null)
                 foreach (var hp in hps)
+                {
+                    if (PartLost(hp)) continue; left++;
                     if (Get(hp, "HardpointIndex") is int idx && byIndex.Contains(idx) && byIndex[idx] is IList ws)
                         foreach (var w in ws) if (w is UnityEngine.Object wo && wo && ReferenceEquals(Get(w, "hardpoint"), hp) && Get(w, "ammo") is int a) ammo += a;
+                }
+            if (left == 0 && byIndex != null) return ("LOST", 0, true, true);      // the part it hung from is gone (review of 2026-12-30)
             return (string.IsNullOrEmpty(name) ? "STORE" : name, ammo, true, Armed(mount));
         }
 
@@ -1296,8 +1307,8 @@ namespace A55BEvictor
                     SetProp(arcImg, "fillAmount", 0f); SetProp(arcImg, "color", LimitArcColour);
                     go.SetActive(false);
                 }
-                A55BSweepLimit lim = null;   // the limiter driving this gauge's wing (matched by its controller, wherever it sits)
-                foreach (var sl in FindObjectsOfType<A55BSweepLimit>()) if (sl && ReferenceEquals(sl.swingWing, wingIf)) { lim = sl; break; }
+                A55BSweepLimit lim = null;   // the limiter driving this gauge's wing (on the wing's own object: `aircraft` is still empty when the HUD comes up before Setup, 2026-12-30)
+                if (wingIf is Component wingC && wingC.GetComponent<A55BSweepLimit>() is A55BSweepLimit sl && sl && ReferenceEquals(sl.swingWing, wingIf)) lim = sl;
                 // the MAX label: a copy of the gauge's label, left-aligned, placed right of the body art each frame (SweepLabels)
                 var mx = Instantiate(lbl.gameObject, lbl.transform.parent, false); mx.name = "wingLimitLabel";
                 var mxLabel = mx.GetComponent(lbl.GetType());
@@ -1464,7 +1475,7 @@ namespace A55BEvictor
         // Pilot, 2026-12-18: "Increase the refresh rate of the minimap on the cockpit dash". The map used to move, turn and
         // redraw its icons together every mapEvery (0.1 s), so it stepped ten times a second in a turn. Now our own position
         // and heading move the map, the icon sheet and our own icon every frame (one position lookup), and the other icons
-        // are refreshed every mapEvery (0.05 s, was 0.1), both only while the pilot looks from the cockpit
+        // are refreshed every mapEvery (0.2 s), both only while the pilot looks from the cockpit
         Vector2 mapHere; float mapZoom = 1f; bool mapPlaced; RectTransform mapOwnCopy;
         void MapFrame()
         {
@@ -1656,7 +1667,7 @@ namespace A55BEvictor
                     foreach (int i in stations[g]) { var st = SetState(sets[i]); if (st.mounted) { mounted = true; store = st.store; rounds += st.ammo; armed = st.armed; } }
                     storesPanel?.Show(g, new A55BStoresPanel.Load { store = store, rounds = rounds, mounted = mounted, unarmed = !armed });
                     if (g < rowLeft.Count) Set(rowLeft[g], $"{g + 1}  {stationNames[g].ToUpperInvariant()}", LedTitle);
-                    if (g < rowRight.Count) Set(rowRight[g], mounted ? store.ToUpperInvariant() + (armed ? $"  x{rounds}" : "") : "EMPTY", mounted ? (rounds > 0 || !armed ? LedOn : Amber) : LedTitle);
+                    if (g < rowRight.Count) Set(rowRight[g], mounted ? store.ToUpperInvariant() + (armed && store != "LOST" ? $"  x{rounds}" : "") : "EMPTY", mounted ? (rounds > 0 || !armed ? LedOn : Amber) : LedTitle);
                     var col = !mounted ? MarkNone : rounds > 0 || !armed ? MarkLoaded : MarkEmpty;
                     for (int j = 0; j < hardpointMarks.Length && j < markImages.Count; j++)
                         if ((int)hardpointMarks[j].z < stationOf.Length && stationOf[(int)hardpointMarks[j].z] == g && markImages[j]) SetProp(markImages[j], "color", col);

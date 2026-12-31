@@ -60,6 +60,7 @@ namespace A55BEvictor
         A55BHudLate hudLate; bool wingFrameDue;
         internal void HudAfterGame()
         {
+            AimCircle.Step(aircraft);
             if (sweepLabels.Count > 0) try { SweepLabels(); } catch (Exception e) { sweepLabels.Clear(); Debug.LogWarning("A55BScreens: HUD wing label and sweep limit stopped: " + e.Message); }
             if (!wingFrameDue) return;
             wingFrameDue = false;
@@ -182,7 +183,7 @@ namespace A55BEvictor
             pw.tipR = tipC.magnitude; pw.tipAngle0 = Mathf.Atan2(tipC.y, tipC.x) * Mathf.Rad2Deg;
             pw.arcR = pw.tipR * ArcRadius;
             pw.hingeF = hingeF;
-            foreach (var sl in FindObjectsOfType<A55BSweepLimit>()) if (sl && ReferenceEquals(sl.swingWing, wingIf)) { pw.limit = sl; break; }
+            if (wingIf is Component wingC && wingC.GetComponent<A55BSweepLimit>() is A55BSweepLimit sl && sl && ReferenceEquals(sl.swingWing, wingIf)) pw.limit = sl;      // from the wing: `aircraft` is still empty when the HUD comes up before Setup (2026-12-30)
             Dial(pw, g, input, mat, tmpl.gameObject.layer, colour);
             // the game fades ours in place of its art; its art goes off
             var off = stockWing.Concat(stockBody).Concat(deco).Concat(stockPointer).Distinct().ToArray();

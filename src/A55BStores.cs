@@ -169,7 +169,7 @@ namespace A55BEvictor
         const BindingFlags Any = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
         static Type missileType; static PropertyInfo ownerProperty; static FieldInfo motorsField, delayField, topSpeedField;
         static Func<float> localSeaY; static bool seaResolved;
-        Component missile; object motor; Transform owner; Rigidbody body, ownerBody; Vector3 mouthLocal; bool started, lit, failed;
+        Component missile; Array stages; Transform owner; Rigidbody body, ownerBody; Vector3 mouthLocal; bool started, lit, failed;
 
         void OnEnable() { started = lit = false; owner = null; }
         static bool Bind(Component c)
@@ -197,12 +197,12 @@ namespace A55BEvictor
             {
                 missile = FindMissile();
                 if (!missile || !Bind(missile)) { failed = true; return; }
-                if (motorsField.GetValue(missile) is Array motors && motors.Length > 0) motor = motors.GetValue(0);
+                stages = motorsField.GetValue(missile) as Array;
             }
-            if (topSpeedMach > 0f && motor != null && topSpeedField != null)
+            if (topSpeedMach > 0f && stages != null && topSpeedField != null)
             {
                 float h = transform.position.y - SeaY(missile);
-                A55BFast.WriteFloat(topSpeedField, motor, topSpeedMach * Mathf.Max(340f - .005f * h, 290f));   // (2026-12-18, code review: no boxed SetValue per step)
+                foreach (var stage in stages) A55BFast.WriteFloat(topSpeedField, stage, topSpeedMach * Mathf.Max(340f - .005f * h, 290f));   // (2026-12-18, code review: no boxed SetValue per step)
             }
             if (lit) return;
             if (!started)

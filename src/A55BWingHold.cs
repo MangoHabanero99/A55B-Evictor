@@ -333,7 +333,7 @@ namespace A55BEvictor
                     }
                 }
             }
-            catch (Exception e) { failed = true; Debug.LogWarning("A55BWingHold: wing hold stopped: " + e.Message); }
+            catch (Exception e) { failed = true; foreach (var h in holds) if (h) Rest(h); Debug.LogWarning("A55BWingHold: wing hold stopped: " + e.Message); }
         }
 
         // 2026-12-28 (pilot: "wing shows broken but is still attached"). The game also calls a part lost when it is 0.5 m off its place and turned

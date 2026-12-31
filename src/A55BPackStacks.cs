@@ -18,6 +18,7 @@ namespace A55BEvictor
         public string from = "", key = "", set = "";      // the pack's load; ours; the hardpoint set that offers it
         public Vector3[] places = new Vector3[0];         // one a round, in the hardpoint's frame, in the order they leave (lowest row first)
         public GameObject rack;                           // in the hardpoint's frame
+        public bool whole;                                // the load as it is, everything in it moved by places[0] (a gun pod under the bay doors)
     }
 
     public static class A55BPackStacks
@@ -56,6 +57,7 @@ namespace A55BEvictor
 
         static ScriptableObject Build(A55BPackStack stack, ScriptableObject source)
         {
+            if (stack.whole) return Hang(stack, source);
             var weapon = Type.GetType("Weapon, Assembly-CSharp", true);
             var root = UnityEngine.Object.Instantiate((GameObject)Value(source, "prefab"), A55BHud.Shelf(), false); root.name = stack.key;
             var rounds = root.GetComponentsInChildren(weapon, true).Select(w => w.transform).ToList();
@@ -73,6 +75,15 @@ namespace A55BEvictor
             Set(mount, "jsonKey", stack.key); Set(mount, "prefab", root); Set(mount, "ammo", n); Set(mount, "mountName", name + " x" + n); Set(mount, "sortWeapons", false);      // in priority order: the game's own sorting ignores height
             Set(mount, "mass", empty + ((float)Value(source, "mass") - empty) / had * n);
             return mount;
+        }
+
+        // the parts move, not the top object: the game sets that one on the hardpoint and looks for its own components there
+        static ScriptableObject Hang(A55BPackStack stack, ScriptableObject source)
+        {
+            var root = UnityEngine.Object.Instantiate((GameObject)Value(source, "prefab"), A55BHud.Shelf(), false); root.name = stack.key;
+            if (root.GetComponent<Renderer>() || root.GetComponent<Collider>() || root.transform.childCount == 0) throw new Exception(stack.from + " is not laid out as expected");
+            foreach (Transform part in root.transform) part.localPosition += stack.places[0];
+            var mount = UnityEngine.Object.Instantiate(source); mount.name = stack.key; mount.hideFlags = HideFlags.DontUnloadUnusedAsset; Set(mount, "jsonKey", stack.key); Set(mount, "prefab", root); return mount;
         }
 
         static object Value(object o, string field) => o == null ? null : A55BCompat.Fld(o.GetType(), field)?.GetValue(o);

@@ -57,7 +57,7 @@ namespace A55BEvictor
                 for (int b = 0; b < batch.Count; b++)
                 {
                     var item = batch[b];
-                    var own = item.part.GetComponent<LODGroup>() ?? item.part.gameObject.AddComponent<LODGroup>();
+                    var own = item.part.TryGetComponent<LODGroup>(out var had) ? had : item.part.gameObject.AddComponent<LODGroup>();
                     var mine = new LOD[lods.Length];
                     for (int l = 0; l < lods.Length; l++) mine[l] = new LOD(lods[l].screenRelativeTransitionHeight, l == 0 ? item.near : l == 1 ? item.far : new Renderer[0]);
                     own.fadeMode = group.fadeMode;

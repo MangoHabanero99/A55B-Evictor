@@ -152,7 +152,7 @@ namespace A55BEvictor
         {
             var was = shown[station]; if (was.rounds == now.rounds && was.mounted == now.mounted && was.unarmed == now.unarmed && was.store == now.store) return; shown[station] = now;
             bool loaded = now.mounted && (now.unarmed || now.rounds > 0); var colour = !now.mounted ? A55BPage.Label : loaded ? A55BPage.Bright : A55BPage.Amber;
-            page.Write(loads[station], now.mounted ? now.store.ToUpperInvariant() + (now.unarmed ? "" : "  x" + now.rounds.ToString(CultureInfo.InvariantCulture)) : "EMPTY", colour); page.Colour(boxes[station], now.mounted && !loaded ? A55BPage.Amber : A55BPage.Dim);
+            page.Write(loads[station], now.mounted ? now.store.ToUpperInvariant() + (now.unarmed || now.store == "LOST" ? "" : "  x" + now.rounds.ToString(CultureInfo.InvariantCulture)) : "EMPTY", colour); page.Colour(boxes[station], now.mounted && !loaded ? A55BPage.Amber : A55BPage.Dim);
             for (int i = 0; i < marks.Length; i++) if (Station(i) == station) page.Colour(marks[i], !now.mounted ? NoStore : loaded ? A55BPage.Bright : A55BPage.Amber);
         }
     }

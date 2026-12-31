@@ -23,7 +23,7 @@ namespace A55BEvictor
         public const int IAS = 0, AltHundreds = 1, AltThousands = 2, Vsi = 3, G = 4, PeakG = 5, ClockH = 6, ClockM = 7, ClockS = 8,
                          ThrottleL = 10, ThrottleR = 11, Sweep = 12, GearDown = 13, Yaw = 14, BrakeL = 15, BrakeR = 16,
                          Flap = 20, Airbrake = 21, ParkBrake = 22, Laser = 23, Rwr = 24, Ecm = 25, Bay = 26, Caution = 27,
-                         FireL = 28, FireR = 29, GearGreen = 30, AbL = 31, AbR = 32, RunL = 33, RunR = 34, GearOut = 35, Tfr = 36;
+                         FireL = 28, FireR = 29, GearGreen = 30, AbL = 31, AbR = 32, RunL = 33, RunR = 34, GearOut = 35, Tfr = 36, FuelDump = 37;
         // (Laser, 23, has no lamp since 2026-12-21: pilot, "replace LSR button with TFR button"; the LASER field is on the top screen)
         // (Caution, 27, has no lamp since 2026-12-15: the pilot's row redesign put GEAR in its place)
 
@@ -46,6 +46,8 @@ namespace A55BEvictor
         public int readoutNiceAt = 69; public string readoutNice = "NICE";
         public Transform ball; public Renderer ballRenderer;
         public float ballScaleV = .3f, ballPerDegree = 5f / 1280f;       // UV of the ball texture per degree of pitch
+        const float DumpSwitchSeconds = .10f; A55BFuelDump dump; bool dumpTried; float dumpSwitch;
+        bool FuelDumping() { if (!dumpTried) { dumpTried = true; TryGetComponent(out dump); } return dump && dump.Dumping; }      // the lamp and the switch
         public Renderer[] lamp = new Renderer[0];
         public int[] lampSource = new int[0], lampIndex = new int[0];
         // the lit button caps that follow the boot (BootCaps), and each one's place in the blink order
@@ -65,7 +67,7 @@ namespace A55BEvictor
         const BindingFlags Any = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
         const BindingFlags Static = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
         Component aircraft; Rigidbody body; bool bound;
-        FieldInfo fInputs, fThrottle, fYaw, fBrake, fOperable, fPosition, fOpenAmount, fLaser, fLased, fKnownRadar, fEcm, fFuelLevel;
+        FieldInfo fGearDeployed, fInputs, fThrottle, fYaw, fBrake, fOperable, fPosition, fOpenAmount, fLaser, fLased, fKnownRadar, fEcm, fFuelLevel;
         // review fixes (2026-12-18): every per-frame read goes through FastRead or a delegate made once (no FieldInfo.GetValue,
         // Invoke or boxing each frame)
         Func<float, float> densityOf; Func<float> seaY; object levelInfo; FieldInfo fTimeOfDay; float nextLevelLook;
@@ -84,7 +86,7 @@ namespace A55BEvictor
             if (ball) ballRest = ball.localRotation;
             if (!aircraft) return;
             var at = aircraft.GetType();
-            fInputs = Up(at, "controlInputs"); var it = fInputs?.FieldType;
+            fGearDeployed = Up(at, "gearDeployed"); fInputs = Up(at, "controlInputs"); var it = fInputs?.FieldType;
             if (it != null) { fThrottle = it.GetField("throttle", Any); fYaw = it.GetField("yaw", Any); fBrake = it.GetField("brake", Any); }
             fLaser = Up(at, "laserDesignator"); fKnownRadar = Up(at, "knownRadarSources"); fEcm = Up(at, "ecmIntensity"); fFuelLevel = Up(at, "fuelLevel");
             if (engines.Length > 0 && engines[0]) fOperable = Up(engines[0].GetType(), "operable");
@@ -124,6 +126,7 @@ namespace A55BEvictor
         // pulse's on share, volume
         public float rwrToneHz = 1200f, rwrTonePulses = 8f, rwrToneDuty = .55f, rwrToneVolume = .35f;
         public static bool RwrLight = true; public static float RwrVolume = 1f;   // the plugin's settings; volume on top of rwrToneVolume, 0 = silent
+        const float RwrLevel = .8f;   // pilot, 2026-12-30: 20 % quieter by default. Here, not in the setting: every config file already holds 100, which now means this level
         float rwrBlinkUntil = -1f, rwrTargetUntil = -1f; readonly Dictionary<object, float> rwrLastTarget = new Dictionary<object, float>();
         // pilot, 2026-12-10: "RWR noise sometimes lingers longer than it should" (a radar with long gaps between warnings held the tone up
         // to 1.5x its gap after the lock ended). Each locking emitter is now dropped as soon as the game's own test says it no longer
@@ -191,7 +194,7 @@ namespace A55BEvictor
             if (isLocal != null) try { local = isLocal(aircraft); } catch (Exception) { local = false; }
             if (!local) { if (rwrSource && rwrSource.isPlaying) rwrSource.Stop(); return; }
             if (!rwrMade) MakeRwrSource();
-            if (!rwrSource) return; rwrSource.volume = rwrToneVolume * RwrVolume; if (!rwrSource.isPlaying) rwrSource.Play();
+            if (!rwrSource) return; rwrSource.volume = rwrToneVolume * RwrLevel * RwrVolume; if (!rwrSource.isPlaying) rwrSource.Play();
         }
         // GameManager.IsLocalAircraft(Unit or Aircraft), as a delegate on the aircraft object
         Func<object, bool> LocalTest()
@@ -212,7 +215,7 @@ namespace A55BEvictor
             rwrMade = true;
             rwrSource = gameObject.AddComponent<AudioSource>();
             rwrClip = LockTone();
-            rwrSource.clip = rwrClip; rwrSource.loop = true; rwrSource.playOnAwake = false; rwrSource.spatialBlend = 0f; rwrSource.volume = rwrToneVolume;
+            rwrSource.clip = rwrClip; rwrSource.loop = true; rwrSource.playOnAwake = false; rwrSource.spatialBlend = 0f; rwrSource.volume = rwrToneVolume * RwrLevel * RwrVolume;
             // SoundManager's radar-warning mixer group (the channel its radar beeps use), through its singleton SoundManager.i
             var sm = aircraft.GetType().Assembly.GetType("SoundManager");
             object smi = null;
@@ -330,16 +333,19 @@ namespace A55BEvictor
             return (float)DateTime.UtcNow.TimeOfDay.TotalHours;
         }
 
-        // pilot, 2026-12-25: "landing gear lever twitches up and down when i eject": a leg broken off tumbles, and its turn read as its
-        // fold. Only whole legs count; with none left, or once the capsule has gone, the lever stays where it was
-        A55BCanopy hood; float leverDown = 1f;
+        // pilot, 2026-12-30: "the lever should flip down and up at the beginning of the gear animation. Not at the rate at which the wheels go down": it follows the command
+        // (Aircraft.gearDeployed), not the legs. Once the capsule has gone it stays where it was
+        const float LeverFlip = .25f;      // s
+        A55BCanopy hood; float leverAt = -1f; int leverFrame;
         float GearLever()
         {
             if (!hood) hood = GetComponent<A55BCanopy>();
-            if (!gear || hood && hood.CapsuleLaunched) return leverDown;
-            float f = 0; int n = 0;
-            for (int i = 0; i < gear.foldDriver.Length; i++) if (!gear.Broken(i)) { f += gear.Fold(i); n++; }
-            return n == 0 ? leverDown : leverDown = 1f - f / n;
+            if (leverAt < 0f || Time.frameCount != leverFrame && !(hood && hood.CapsuleLaunched))
+            {
+                leverFrame = Time.frameCount; float to = FastRead.Bool(fGearDeployed, aircraft, true) ? 1f : 0f;
+                leverAt = leverAt < 0f ? to : Mathf.MoveTowards(leverAt, to, Time.deltaTime / LeverFlip);
+            }
+            return Mathf.SmoothStep(0f, 1f, leverAt);
         }
 
         public float Value(int source)
@@ -362,6 +368,7 @@ namespace A55BEvictor
                 // share of the capped range, no longer says how far the wing is swept)
                 case Sweep: return SweepDegrees();
                 case GearDown: return GearLever();
+                case FuelDump: return dumpSwitch = Mathf.MoveTowards(dumpSwitch, FuelDumping() ? 1f : 0f, Time.deltaTime / DumpSwitchSeconds);
                 case Yaw: return Input(fYaw);
                 case BrakeL: case BrakeR: return Mathf.Clamp01(Input(fBrake));
             }
@@ -382,6 +389,7 @@ namespace A55BEvictor
                 // one blink per radar blip; flashing while a radar has us as its target (RadarPing)
                 case Rwr: return RwrLight && (Time.time < rwrBlinkUntil || Time.time < rwrTargetUntil && Mathf.Repeat(Time.time * rwrFlashHz, 1f) < .5f);
                 // the terrain following: steady while on, flashing for the seconds after it has failed
+                case FuelDump: return FuelDumping();
                 case Tfr:
                     if (!tfr) tfr = GetComponent<A55BTfr>();
                     if (!tfr) return false;
@@ -519,7 +527,7 @@ namespace A55BEvictor
             if (!bound) Bind();
             if (aircraft && !stopped) try { RwrLocks(); RwrTone(); } catch (Exception e) { Stop(e); }
             bool inCockpit = aircraft && A55BView.CockpitView(aircraft);
-            if (inCockpit != viewed) { viewed = inCockpit; SetCockpitOnly(inCockpit); }
+            if (inCockpit != viewed) { viewed = inCockpit; SetCockpitOnly(inCockpit); A55BCompat.ReheatFor(aircraft, inCockpit); }
             if (inCockpit)
             {
                 var e = transform.eulerAngles;   // the aircraft's attitude: nose up +, right wing down +
@@ -641,7 +649,7 @@ namespace A55BEvictor
             if (tmp == null) { Debug.LogWarning("A55BCockpit: no TextMeshPro, the dial readouts stay empty"); return; }
             pText = tmp.GetProperty("text");
             object Of(object o, string field) => o == null ? null : A55BCompat.Fld(o.GetType(), field)?.GetValue(o);
-            var clock = Of(Of(GetComponent<A55BScreens>()?.cockpit, "tacScreen"), "timeDisplay"); var font = clock?.GetType().GetProperty("font")?.GetValue(clock, null) as UnityEngine.Object;   // none: TextMeshPro's own
+            var clock = Of(Of(TryGetComponent<A55BScreens>(out var screens) ? screens.cockpit : null, "tacScreen"), "timeDisplay"); var font = clock?.GetType().GetProperty("font")?.GetValue(clock, null) as UnityEngine.Object;   // none: TextMeshPro's own
             for (int i = 0; i < readout.Length; i++)
             {
                 if (!readout[i]) continue;

@@ -100,6 +100,43 @@ namespace A55BEvictor
         static readonly string[] EngineSources = { "turbineSpoolAudio", "turbineIntakeAudio" };
         static readonly string[] EngineValues = { "interiorSpoolSound", "exteriorSpoolSound", "turbineAudioBasePitch", "turbineAudioPitchRange", "turbineAudioVolume" };
 
+        // pilot, 2026-12-30, after hearing every stock jet side by side: the KR-67's reheat roar, in the cockpit too (the stock cockpit reheat is a 94 Hz hum, +0.5 dB(A) over the engines), and "have ...
+        // the A55B top out at 3 decibels": in the cockpit, and lighting it adds 3.2 dB(A) outside (0.7 to 2.4), where it stays at full volume. Measure: outputs/a55b-sound/solve.py
+        const string RoarOf = "Multirole1"; const float ReheatInside = .93f, ReheatOutside = 1f; static AudioClip roarClip;
+        // later that day: "if you look at the way stock planes do it, the afterburner sound is more low-key". Over half of the roar lies above 1000 Hz, 4 % of the stock cockpit clip: inside it is muffled, as
+        // through the cockpit wall, and adds 1.4 dB(A), the AB-4's own step (3.0 before)
+        const float MuffledAbove = 500f;      // Hz
+        /// <summary>The game has one reheat volume for both views; ours follows the view. Called when the cockpit view of this aircraft is entered or left.</summary>
+        internal static void ReheatFor(Component aircraft, bool inside)
+        {
+            if (!aircraft || !roarClip) return;
+            // the aircraft's own list, never a search under its root: in flight the engines are off the root, and until 2026-12-30 this found none and the roar stayed at full volume, not muffled
+            if (Get<Array>(aircraft, "nozzles") is Array nozzles)
+                foreach (var nozzle in nozzles) if (nozzle is Component n && n && Get<Array>(n, "afterburners") is Array burners)
+                    foreach (var burner in burners)
+                    {
+                        if (burner == null || Get<AudioClip>(burner, "exteriorSound") != roarClip) continue;
+                        Set(burner, "afterburnerVolume", inside ? ReheatInside : ReheatOutside);
+                        var source = Get<AudioSource>(burner, "source"); if (!source) continue;
+                        if (!source.TryGetComponent<AudioLowPassFilter>(out var wall)) { if (!inside) continue; wall = source.gameObject.AddComponent<AudioLowPassFilter>(); wall.cutoffFrequency = MuffledAbove; }
+                        wall.enabled = inside;
+                    }
+        }
+
+        /// <summary>A sound source like the reheat's, with its roar (A55BFuelDump); null when the reheat has none.</summary>
+        internal static AudioSource RoarCopy(Component aircraft, Transform parent, string name)
+        {
+            if (Get<Array>(aircraft, "nozzles") is Array nozzles)
+                foreach (var nozzle in nozzles) if (nozzle is Component n && n && Get<Array>(n, "afterburners") is Array burners)
+                    foreach (var burner in burners)
+                    {
+                        var template = Get<AudioSource>(burner, "source"); if (!template) continue;
+                        var copy = CloneSource(template, parent, name, aircraft); copy.playOnAwake = false; copy.Stop(); copy.clip = roarClip ? roarClip : template.clip;
+                        return copy;
+                    }
+            return null;
+        }
+
         internal static FieldInfo Fld(Type type, string name)
         {
             for (; type != null; type = type.BaseType)
@@ -114,6 +151,17 @@ namespace A55BEvictor
         {
             var f = owner == null ? null : Fld(owner.GetType(), name);
             if (f != null && (value == null ? !f.FieldType.IsValueType : f.FieldType.IsInstanceOfType(value))) f.SetValue(owner, value);
+        }
+
+        // pilot, 2026-12-30: "in third-person view ... the intake sound is very loud compared to the engine". The AB-4's own balance (intake 11 dB under the engine from the side, 4 from ahead at full
+        // power; outputs/a55b-sound/intake.py), on two engines instead of four: 6 dB less. The game writes the volumes each frame, so the level goes into our copy's distance curve
+        const float IntakeLevel = .5f;
+        static void Quieter(AudioSource source, float level)
+        {
+            if (source.rolloffMode != AudioRolloffMode.Custom) return;
+            var curve = source.GetCustomCurve(AudioSourceCurveType.CustomRolloff); var keys = curve.keys;
+            for (int i = 0; i < keys.Length; i++) { keys[i].value *= level; keys[i].inTangent *= level; keys[i].outTangent *= level; }
+            curve.keys = keys; source.SetCustomCurve(AudioSourceCurveType.CustomRolloff, curve);
         }
 
         static AudioSource CloneSource(AudioSource template, Transform parent, string name, Component unit)
@@ -227,7 +275,7 @@ namespace A55BEvictor
             {
                 if (Get<AudioSource>(aircraft, name)) continue;
                 var source = CloneSource(Get<AudioSource>(donor, name), aircraft.transform, "Audio " + name, aircraft);
-                if (source) { Set(aircraft, name, source); built++; }
+                if (source) { if (name.StartsWith("intakeAir")) Quieter(source, IntakeLevel); Set(aircraft, name, source); built++; }
             }
             foreach (var name in AircraftScalars) Set(aircraft, name, Fld(type, name)?.GetValue(donor));
             foreach (var name in AircraftClips) Set(aircraft, name, Fld(type, name)?.GetValue(donor));
@@ -242,13 +290,14 @@ namespace A55BEvictor
                     if (!Get<AudioSource>(jet, name))
                     {
                         var source = CloneSource(Get<AudioSource>(donorJet, name), jet.transform, "Audio " + name, aircraft);
-                        if (source) { Set(jet, name, source); built++; }
+                        if (source) { if (name == "turbineIntakeAudio") Quieter(source, IntakeLevel); Set(jet, name, source); built++; }
                     }
                 foreach (var name in EngineValues)
                 {
                     var f = Fld(jet.GetType(), name); if (f == null) continue;
                     var current = f.GetValue(jet);
-                    if (current == null || (current is UnityEngine.Object uo && !uo) || (current is float x && x == 0f))
+                    // the numbers always: the prefab's own stayed until 2026-12-30, and the whine ran an octave over the AB-4's
+                    if (current == null || current is float || (current is UnityEngine.Object uo && !uo))
                         Set(jet, name, Fld(donorJet.GetType(), name)?.GetValue(donorJet));
                 }
                 var own = Get<Array>(jet, "nozzles");
@@ -261,6 +310,8 @@ namespace A55BEvictor
                 for (int i = 0; i < nozzles.Count; i++) array.SetValue(nozzles[i], i);
                 Set(aircraft, "nozzles", array);
             }
+            var roarPrefab = Get<GameObject>(AircraftBy("jsonKey", RoarOf), "unitPrefab"); var roarBurners = roarPrefab && nozzleType != null ? Get<Array>(roarPrefab.GetComponentInChildren(nozzleType, true), "afterburners") : null;
+            var roar = roarBurners != null && roarBurners.Length != 0 ? Get<AudioClip>(roarBurners.GetValue(0), "exteriorSound") : null;      // none: the AB-4's own sounds and volume
             foreach (var nozzle in nozzles)
             {
                 if (Get<float>(nozzle, "thrustAudioVolume") == 0f) Set(nozzle, "thrustAudioVolume", Get<float>(donorNozzle, "thrustAudioVolume"));
@@ -286,13 +337,14 @@ namespace A55BEvictor
                         }
                     }
                     foreach (var name in new[] { "interiorSound", "exteriorSound" })
-                        if (!Get<AudioClip>(burner, name)) Set(burner, name, Get<AudioClip>(donorBurner, name));
-                    if (Get<float>(burner, "afterburnerVolume") == 0f) Set(burner, "afterburnerVolume", Get<float>(donorBurner, "afterburnerVolume"));
+                        if (roar || !Get<AudioClip>(burner, name)) Set(burner, name, roar ? roar : Get<AudioClip>(donorBurner, name));
+                    var now = Get<AudioSource>(burner, "source"); if (roar && now && now.clip != roar) { now.clip = roar; if (now.loop && now.isActiveAndEnabled) now.Play(); }      // the game sets it only when the view changes
+                    if (roar) { roarClip = roar; Set(burner, "afterburnerVolume", A55BView.CockpitView(aircraft) ? ReheatInside : ReheatOutside); } else if (Get<float>(burner, "afterburnerVolume") == 0f) Set(burner, "afterburnerVolume", Get<float>(donorBurner, "afterburnerVolume"));
                     Set(burner, "useCockpitSounds", Get<bool>(donorBurner, "useCockpitSounds"));
                 }
             }
+            ReheatFor(aircraft, A55BView.CockpitView(aircraft));
             PruneDoppler(aircraft);
-            Debug.Log("A-55B 0.35 audio: built " + built + " sound sources for " + jets.Length + " engines from " + donor.name + ".");
             return built;
         }
 
@@ -312,7 +364,7 @@ namespace A55BEvictor
             int index = 3;
             var tmpl = template ? template.GetComponent(dataType) : null;
             if (tmpl && Fld(dataType, "m_RendererIndex")?.GetValue(tmpl) is int i && i >= 0) index = i;
-            var data = cam.GetComponent(dataType) ?? cam.gameObject.AddComponent(dataType);
+            var data = cam.TryGetComponent(dataType, out var had) ? had : cam.gameObject.AddComponent(dataType);
             dataType.GetMethod("SetRenderer", BindingFlags.Instance | BindingFlags.Public, null, new[] { typeof(int) }, null)?.Invoke(data, new object[] { index });
             void Prop(string name, object value) { try { var p = dataType.GetProperty(name, BindingFlags.Instance | BindingFlags.Public); if (p != null && p.CanWrite) p.SetValue(data, value is int n && p.PropertyType.IsEnum ? Enum.ToObject(p.PropertyType, n) : value, null); } catch (Exception) { } }
             Prop("renderPostProcessing", false);
@@ -433,8 +485,7 @@ namespace A55BEvictor
             {
                 var donor = Get<UnityEngine.Object>(AircraftBy("jsonKey", Donor), "aircraftParameters"); if (!donor) return false;
                 var extras = field.GetValue(donor) as GameObject; if (extras) field.SetValue(ours, extras);
-                Debug.Log(extras ? $"A-55B 0.35 physical HUD: the AB-4's extras ({extras.name}); the boot hides the HUD and starts it at the HUD line"
-                                 : "A-55B 0.35 physical HUD: no stock extras found, the boot cannot start the physical HUD");
+                else Debug.LogWarning("A-55B 0.35 physical HUD: no stock extras found, the boot cannot start the physical HUD");
             }
             hudExtrasDoneFor = ours; return true;
         }
@@ -634,7 +685,7 @@ namespace A55BEvictor
         {
             var instance = EncyclopediaInstance(); if (instance != null && ReferenceEquals(instance, mountsNamedFor)) return true;
             var list = Get<IEnumerable>(instance, "weaponMounts"); if (list == null) return false;
-            FieldInfo fName = null; int fixedCount = 0, ours = 0;
+            FieldInfo fName = null; int ours = 0;
             foreach (var mount in list)
             {
                 if (mount == null || !(Get<string>(mount, "jsonKey") ?? "").StartsWith("A55B_", StringComparison.Ordinal)) continue;
@@ -642,11 +693,10 @@ namespace A55BEvictor
                 var wn = Get<string>(Get<object>(mount, "info"), "weaponName");
                 if (wn == null || !wn.EndsWith(" rounds)", StringComparison.Ordinal)) continue;
                 fName = fName ?? Fld(mount.GetType(), "mountName");
-                if (fName != null && (string)fName.GetValue(mount) != wn) { fName.SetValue(mount, wn); fixedCount++; }
+                if (fName != null && (string)fName.GetValue(mount) != wn) fName.SetValue(mount, wn);
             }
             if (ours == 0) return false;   // Blueprinter has not added our mounts yet
             mountsNamedFor = instance;
-            if (fixedCount > 0) Debug.Log("A-55B mount names: " + fixedCount + " named by their weapon name alone.");
             return true;
         }
 

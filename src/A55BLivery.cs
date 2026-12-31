@@ -24,6 +24,10 @@ namespace A55BEvictor
         public int[] rendererPart = new int[0];            // per renderer: index into parts (-1: no part, held intact)
         public Component[] parts = new Component[0];       // the UnitPart of each section that carries skin
         public float pollSeconds = .5f;
+        // Liveries with a metal / gloss map of their own (Bare Metal, 2026-12-29), from the builder's LiveryMasks: the livery texture's name and the
+        // map; every other livery shows the skin's own `_Metallic`
+        public string[] maskFor = new string[0];
+        public Texture2D[] maskMap = new Texture2D[0];
         // Performance pass (2026-12-12): enclosed structure (the "<part> internals" meshes inside closed skins) is shipped
         // switched off and drawn only once its section shows damage (stage 1, the first holes), as the SB-3's hidden internals.
         // One line per renderer, from the builder's HiddenInternals table: the renderer and its index in parts. The torn edges and bulkheads
@@ -46,13 +50,13 @@ namespace A55BEvictor
         static readonly float[] StageHitPoints = { 100f, 85f, 70f, 50f, 0f };
         const BindingFlags Any = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
         static readonly int HitPointsId = Shader.PropertyToID("_HitPoints"), LiveryId = Shader.PropertyToID("_Livery"),
-            BasecolorId = Shader.PropertyToID("_Basecolor"), GlossId = Shader.PropertyToID("_Glossiness");
+            BasecolorId = Shader.PropertyToID("_Basecolor"), GlossId = Shader.PropertyToID("_Glossiness"),
+            MetallicId = Shader.PropertyToID("_Metallic");
 
         // Performance pass: one shared intact copy + at most 4 lazily-created stage materials (1..4) per aircraft.
         // Every section and wound at the same damage stage shares identical shader properties, capping crash-frame
         // Material allocations at 4 (down from up to 41+ per crash) and keeping damaged wreckage batched.
         Material intact; Material[] stageMats; int[] stage; Texture last; float next, lastGloss = float.NaN;
-        static bool told;   // the livery log line: once per session, not per aircraft (2026-12-18 review)
         Component aircraftComponent; bool aircraftLooked;
         static FieldInfo fBehaviour, fHandle, fLoaded, fHitPoints, fGloss; static PropertyInfo pResult; static bool looked;
 
@@ -255,13 +259,19 @@ namespace A55BEvictor
             if (fGloss == null || fGloss.DeclaringType != data.GetType()) fGloss = data.GetType().GetField("Glossiness");
             float gloss = fGloss != null ? FastRead.Float(fGloss, data, skin.GetFloat(GlossId)) : skin.GetFloat(GlossId);
             if (tex == last && gloss == lastGloss) return;
-            Paint(intact, tex, gloss);
-            if (stageMats != null) for (int i = 1; i < stageMats.Length; i++) if (stageMats[i]) Paint(stageMats[i], tex, gloss);
+            var mask = MaskOf(tex);
+            Paint(intact, tex, gloss, mask);
+            if (stageMats != null) for (int i = 1; i < stageMats.Length; i++) if (stageMats[i]) Paint(stageMats[i], tex, gloss, mask);
             last = tex; lastGloss = gloss;
-            if (!told) { told = true; Debug.Log($"A55BLivery: skin shows {tex.name} on {parts.Length} sections"); }
         }
 
-        static void Paint(Material m, Texture tex, float gloss) { m.SetTexture(LiveryId, tex); m.SetTexture(BasecolorId, tex); m.SetFloat(GlossId, gloss); }
+        static void Paint(Material m, Texture tex, float gloss, Texture mask) { m.SetTexture(LiveryId, tex); m.SetTexture(BasecolorId, tex); m.SetFloat(GlossId, gloss); m.SetTexture(MetallicId, mask); }
+
+        Texture MaskOf(Texture tex)
+        {
+            for (int i = 0; i < maskFor.Length && i < maskMap.Length; i++) if (maskMap[i] && maskFor[i] == tex.name) return maskMap[i];
+            return skin.GetTexture(MetallicId);
+        }
 
         object Loaded()
         {

@@ -70,7 +70,8 @@ namespace A55BEvictor
         {
             if (!usable || !aircraft) return;
             if (FastRead.Bool(fDisabled, aircraft) || Detached()) { SwitchOff(null); usable = false; return; }
-            if (on && core.GearDown) SwitchOff("TFR <b>Disabled</b>: gear down");
+            if (on && core.GearDown) { SwitchOff("TFR <b>Disabled</b>: gear down"); Say(1); }
+            SayStandby();
             var p = FastRead.Object(fPlayer, null);
             if (p == null) return;
             if (!ReferenceEquals(p, player))
@@ -87,13 +88,13 @@ namespace A55BEvictor
 
         void Toggle()
         {
-            if (on) { SwitchOff("TFR <b>Disabled</b>"); return; }
+            if (on) { SwitchOff("TFR <b>Disabled</b>"); Say(1); return; }
             var body = GetComponent<Rigidbody>(); float speed = body ? body.velocity.magnitude : 0f;
             string no = core.GearDown ? "gear down" : !core.RadarWorks() ? "radar failed" : !core.FlyByWireOn() ? "fly-by-wire off"
                       : speed < EngageSpeed ? "too slow" : core.RadarAltitude > EngageHeight ? "too high" : null;
             if (no != null) { Report("TFR unavailable: " + no); return; }
             on = true; Active = this; failUntil = -1f; standby = false; stickAt = -99f; core.Reset();
-            Report("TFR <b>Enabled</b> " + ClearanceMetres.ToString("0") + " m");
+            Report("TFR <b>Enabled</b> " + ClearanceMetres.ToString("0") + " m"); Say(0); saidStandby = false; changedAt = Time.time;
         }
         void SwitchOff(string message)
         {
@@ -146,6 +147,32 @@ namespace A55BEvictor
             }
             catch (Exception) { }   // the HUD label still shows the state
         }
+        // pilot, 2026-12-30: "use a voice that sounds like [the stock engine fire] to say TFR on, TFR [off], TFR standby" (before: "no voice"), "add option config to turn off TFR voice". Standby only once it has lasted, so a touch of the stick
+        // says nothing; then "TFR on" when it flies again. A failure keeps its beeps
+        const float StandbyLasts = 1f; float changedAt; bool wasStandby, saidStandby;
+        void SayStandby()
+        {
+            if (!on) { wasStandby = false; return; }
+            if (standby != wasStandby) { wasStandby = standby; changedAt = Time.time; }
+            if (standby == saidStandby || Time.time - changedAt < StandbyLasts) return;
+            saidStandby = standby; Say(standby ? 2 : 0);
+        }
+        public static bool Voice = true;      // the plugin's setting
+        void Say(int which)
+        {
+            if (!Voice) return;
+            var voice = TryGetComponent<A55BScreens>(out var screens) ? screens.tfrVoice : null;
+            if (voice != null && which < voice.Length && voice[which]) Play(voice[which]);
+        }
+        void Play(AudioClip clip)      // where the game plays its own warnings
+        {
+            try
+            {
+                var m = aircraft.GetType().Assembly.GetType("SoundManager", false)?.GetMethod("PlayInterfaceOneShot", Static | BindingFlags.Instance, null, new[] { typeof(AudioClip) }, null);
+                if (m != null && m.IsStatic) m.Invoke(null, new object[] { clip });
+            }
+            catch (Exception) { }
+        }
         AudioClip beeps;
         void Beeps()
         {
@@ -158,8 +185,7 @@ namespace A55BEvictor
                         data[b * (beep + gap) + i] = .45f * Mathf.Min(1f, Mathf.Min(i, beep - 1 - i) / (rate * .004f)) * Mathf.Sin(2f * Mathf.PI * 1100f * i / rate);
                     beeps = AudioClip.Create("A55B TFR fail", data.Length, 1, rate, false); beeps.SetData(data, 0);
                 }
-                var m = aircraft.GetType().Assembly.GetType("SoundManager", false)?.GetMethod("PlayInterfaceOneShot", Static | BindingFlags.Instance, null, new[] { typeof(AudioClip) }, null);
-                if (m != null && m.IsStatic) m.Invoke(null, new object[] { beeps });
+                Play(beeps);
             }
             catch (Exception) { }
         }

@@ -115,7 +115,7 @@ namespace A55BEvictor
                     drawn[i] = share >= 1f ? want : part[i].transform.localToWorldMatrix * Matrix4x4.TRS(hold[i].localPosition, hold[i].localRotation, Vector3.one);
                 }
             }
-            catch (Exception e) { failed = true; Debug.LogWarning("A55BRigidDraw: stopped: " + e.Message); }
+            catch (Exception e) { failed = true; foreach (var h in hold) if (h) { h.localPosition = Vector3.zero; h.localRotation = Quaternion.identity; } Debug.LogWarning("A55BRigidDraw: stopped: " + e.Message); }
         }
 
         // 2026-12-18 (pilot: "the A-55B "jolts" slightly when I switch views and go back to cockpit view"). The camera rides the

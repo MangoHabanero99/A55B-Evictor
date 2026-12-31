@@ -19,15 +19,15 @@ namespace A55BEvictor
 
         internal static int Version { get; private set; }
         internal static bool Stock { get; private set; } = true;
-        static float next, hue, saturation, bright, stockSaturation; static Color last = StockHud; static bool failed;
+        static float next, hue, saturation, bright, stockSaturation; static Color last = StockHud; static readonly A55BTries tries = new A55BTries();
         static PropertyInfo active; static FieldInfo hudTheme, styles, label, labelName, style, colour;
 
         internal static void Poll()
         {
-            if (failed || Time.unscaledTime < next) return;
+            if (tries.Resting || Time.unscaledTime < next) return;
             next = Time.unscaledTime + PollEvery;
-            try { if (Read(out var c) && Different(c, last)) Take(c); }
-            catch (Exception e) { failed = true; Debug.LogWarning("A-55B: the cockpit keeps its own green, the HUD colour could not be read: " + e.Message); }
+            try { if (Read(out var c) && Different(c, last)) Take(c); tries.Worked(); }
+            catch (Exception e) { active = null; tries.Failed("A-55B: the cockpit keeps its own green, the HUD colour could not be read: " + e.Message); }
         }
         static bool Different(Color a, Color b) => Mathf.Abs(a.r - b.r) + Mathf.Abs(a.g - b.g) + Mathf.Abs(a.b - b.b) > .01f;
         static void Take(Color c)

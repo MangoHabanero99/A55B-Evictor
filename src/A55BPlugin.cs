@@ -15,14 +15,30 @@ namespace A55BEvictor
     [BepInDependency("com.nikkorap.blueprinter", "2.2.0")]
     public sealed class Plugin : BaseUnityPlugin
     {
+        // pilot, 2026-12-30: "include a summary in the config saying that both TFR is whatever key you set flight assist to, and dump fuel is whatever key you set toggle engine to". Fixed text, one line a control
+        static readonly (string what, string how, string more)[] Controls =
+        {
+            ("Terrain following (TFR)", "Hold the key you set for Flight Assist", "Switches the TFR on and off. A short press is still flight assist."),
+            ("Fuel dump", "Hold the key you set for Toggle Engine", "In flight only: dumps and burns fuel while you hold it, down to 20 % fuel. A short press still switches the engines off."),
+        };
+        // the in-game Configuration Manager reads these by name
+        sealed class ConfigurationManagerAttributes { public bool? ReadOnly; public bool? HideDefaultButton; }
+
         // TFR height (evictor.a55b.cfg, or the in-game Configuration Manager): taken at once, also while the TFR flies
         void Awake()
         {
+            foreach (var (what, how, more) in Controls)
+                Config.Bind("Controls", what, how, new BepInEx.Configuration.ConfigDescription("For information, not a setting: the key is set in the game's own controls menu. " + more + " The flight info screen in the cockpit shows the key.",
+                    new BepInEx.Configuration.AcceptableValueList<string>(how), new ConfigurationManagerAttributes { ReadOnly = true, HideDefaultButton = true }));
             var height = Config.Bind("Terrain following", "Height", 25, new BepInEx.Configuration.ConfigDescription(
                 "Height over the ground the terrain following holds, in metres. Hold Flight Assist to switch it on and off.",
                 new BepInEx.Configuration.AcceptableValueList<int>(25, 50, 75)));
             A55BTfr.ClearanceMetres = height.Value;
             height.SettingChanged += (s, e) => A55BTfr.ClearanceMetres = height.Value;
+            var voice = Config.Bind("Terrain following", "Voice", true, "On: a voice says TFR on, TFR off and TFR standby. Off: no voice; the three beeps when the terrain following fails stay.");
+            A55BTfr.Voice = voice.Value; voice.SettingChanged += (s, e) => A55BTfr.Voice = voice.Value;
+            var dumpVoice = Config.Bind("Fuel dump", "Voice", true, "On: a voice says fuel dump on and fuel dump off. Hold the engine key (Toggle Engine) in flight to dump and burn fuel; a short press still switches the engines off.");
+            A55BFuelDump.Voice = dumpVoice.Value; dumpVoice.SettingChanged += (s, e) => A55BFuelDump.Voice = dumpVoice.Value;
             // the big screens' look (A55BScreens.DefaultLook): taken at once, also in flight
             var look = Config.Bind("Cockpit", "Display look", "A-55B", new BepInEx.Configuration.ConfigDescription(
                 "Look of the engine, radar and stores screens. A-55B: the aircraft's own sharp pages. Default: the plainer look, with the game's own dials and radar.",
