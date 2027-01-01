@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.10
+
+Requires Nuclear Option 0.35 and Blueprinter 2.2.0 or newer.
+
+Bug Fixes
+- Cockpit warning lamps no longer flicker when lit
+- READY / FAULT lights are evenly spaced
+
 ## 1.0.9
 
 Requires Nuclear Option 0.35 and Blueprinter 2.2.0 or newer.

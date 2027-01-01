@@ -35,16 +35,14 @@ To update, replace the old `A-55B_Evictor_<version>.dll` with the new one. To un
 The single DLL holds the aircraft's code and its Blueprinter package. Blueprinter finds the package inside the DLL when the game loads. Check `BepInEx\LogOutput.log` for:
 
 ```
-A-55B Evictor runtime 1.0.9 loaded.
+A-55B Evictor runtime 1.0.10 loaded.
 ```
 
-## What's new in 1.0.9
+## What's new in 1.0.10
 
 ### Bug Fixes
-- Multiplayer slowdown: an A-55B flying near you used to cost about 2.6 times as much frame time as the average stock jet. Now it costs about 1.4 times, so most of the extra cost is gone. With eight of them nearby, our test PC went from about 110 to 150 FPS
-- Servers: the work for each A-55B went from about 2.1 times the average stock jet's to about 1.3 times
-- Less stutter when A-55Bs crash in the distance
-- Blue & White Pixel skin: the pattern on the tail no longer breaks into slanted blocks of different blues
+- Cockpit warning lamps no longer flicker when lit
+- READY / FAULT lights are evenly spaced
 
 Older versions are in the [changelog](CHANGELOG.md).
 
