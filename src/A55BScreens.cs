@@ -161,7 +161,7 @@ namespace A55BEvictor
             // Performance pass (2026-12-12): an aircraft that is not the local pilot's never gets the tac screen, so after the first
             // seconds it is looked at every 2 s (was every 0.5 s, re-blanking each time), and blanked once
             // a failed setup takes its camera and texture down and gives the stock tac screen back what it had moved (UndoSetup)
-            if (!ready) { if (Time.time >= nextTry) { nextTry = Time.time + (Time.timeSinceLevelLoad - firstTry > 10f ? 2f : .5f); if (firstTry < 0f) firstTry = Time.timeSinceLevelLoad; if (!blanked) Blank(); try { Setup(); } catch (Exception e) { failed = true; UndoSetup(); Debug.LogWarning("A55BScreens: setup failed, screens stay dark: " + e.Message); } } if (lost && !ready) LostFrame(); return; }
+            if (!ready) { if (Time.time >= nextTry) { nextTry = Time.time + (Time.timeSinceLevelLoad - firstTry > 10f ? 2f : .5f); if (firstTry < 0f) firstTry = Time.timeSinceLevelLoad; if (!blanked) Blank(); try { Setup(); } catch (Exception e) { failed = true; UndoSetup(); Debug.LogWarning("A55BScreens: setup failed, screens stay dark: " + e.Message); } RestIfNotOurs(); } if (lost && !ready) LostFrame(); return; }
             ThemeFrame();
             // our screen camera draws only while the pilot looks from the cockpit (the screens are cockpit renderers, off outside it)
             bool inCockpit = aircraft && A55BView.CockpitView(aircraft);
@@ -206,6 +206,9 @@ namespace A55BEvictor
             if (heatNeedle) UpdateHeat();
         }
         bool readoutsViewed;
+        // the game makes the tac screen for the local player's plane alone, and our HUD gauge shows the plane that is flown or followed
+        void RestIfNotOurs() { if (!ready && !failed && !lost && physWings.Count == 0 && sweepLabels.Count == 0 && A55BView.Rest(this, GetComponent("Aircraft"))) hudLate.enabled = false; }
+        void OnEnable() { nextTry = 0f; if (hudLate) hudLate.enabled = true; }
 
         // ---- HUD scan arming
         // ---------------------------------------------------------------- setup (once the game has spawned the local tac screen)

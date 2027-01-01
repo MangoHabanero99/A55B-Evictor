@@ -97,7 +97,8 @@ namespace A55BEvictor
         // performance pass (2026-12-12): inputs read through FastRead, each wing's sweep read once a frame, the detached test every
         // 0.5 s; the servo and the roll-surface locks run every frame, the visible hinges are posed every frame only while on screen
         // within 1 km (else every 0.25 s, at the servo's current angle)
-        Renderer[] watch; Component unit; float nextSlow, nextDetached; bool[] detached; float[] sweepNow = new float[0];
+        public Renderer[] watch = new Renderer[0];      // what shows them (the builder joins a wing's moving pieces into one object); empty: what hangs on the hinges
+        Component unit; float nextSlow, nextDetached; bool[] detached; float[] sweepNow = new float[0], posed;
 
         void Update()
         {
@@ -115,8 +116,9 @@ namespace A55BEvictor
                 if (detached == null || detached.Length != hinges.Length) detached = new bool[hinges.Length];
                 for (int i = 0; i < hinges.Length; i++) detached[i] = mDetached != null && i < wingPart.Length && wingPart[i] && (bool)mDetached.Invoke(wingPart[i], null);
             }
-            if (watch == null) { watch = A55BView.Watch(hinges); unit = GetComponent("Aircraft"); }
+            if (!unit) { if (watch.Length == 0) watch = A55BView.Watch(hinges); unit = GetComponent("Aircraft"); }
             bool due = A55BView.Due(watch, unit, ref nextSlow, .25f);
+            if (posed == null) posed = Array.ConvertAll(now, _ => float.NaN);
             for (int i = 0; i < hinges.Length; i++)
             {
                 if (!hinges[i]) continue;
@@ -124,7 +126,7 @@ namespace A55BEvictor
                 int ri = rotator[i]; float sweep = ri >= 0 && ri < nr ? sweepNow[ri] : 0f;
                 float target = Target(i, roll, yaw, sweep);
                 now[i] = Mathf.MoveTowards(now[i], target, servoSpeed * dt);
-                if (due) Pose(i, now[i]);
+                if (due && now[i] != posed[i]) Pose(i, posed[i] = now[i]);      // a spoiler that stands still is not written again
             }
             // a side's roll surface goes with its spoilers: locked once lockWhenTucked of them are tucked
             if (mSetLocked == null) return;

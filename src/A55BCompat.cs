@@ -201,7 +201,7 @@ namespace A55BEvictor
         static Component[] Engines(Component aircraft)
         {
             var list = new List<Component>();
-            foreach (var c in aircraft.GetComponentsInChildren<Component>(true))
+            foreach (var c in aircraft.GetComponentsInChildren<MonoBehaviour>(true))
             {
                 if (!c) continue;
                 var t = c.GetType();
@@ -257,6 +257,16 @@ namespace A55BEvictor
             donorSearched = true; donorEngine = engineType; donorAircraft = best; donorJet = bestJet;
             jet = bestJet;
             return best;
+        }
+
+        /// <summary>In the menu, what the first A-55B to appear would stop the game for: 11 ms more than the next ones in A55BAirframe.Awake, 4 in A55BAiLow.Start
+        /// (2026-12-23, crash probe). True when nothing is left to do.</summary>
+        public static bool LookAhead()
+        {
+            var ours = Get<GameObject>(AircraftBy("jsonKey", JsonKey), "unitPrefab"); var aircraft = ours ? ours.GetComponent("Aircraft") : null; if (!aircraft) return false;
+            var jets = Engines(aircraft); FindDonor(aircraft, jets.Length > 0 ? jets[0].GetType() : null, out _); ScanStockMaterials();
+            try { A55BAiLow.Bind(aircraft.GetType().Assembly); } catch (Exception) { }      // the first plane says what is missing
+            return true;
         }
 
         /// <summary>Builds the 0.35 sound sources the 0.34.6-built prefab lacks; returns the number built (0 on 0.34.6 or a rebuilt prefab).</summary>
@@ -624,12 +634,13 @@ namespace A55BEvictor
                     }
         }
 
+        static HashSet<Material> filledBy;      // the stock materials of the last whole pass: every A-55B shares ours, so the next plane has nothing to fill
         public static int FillGlassTextures(Component aircraft)
         {
             if (!aircraft) return 0;
             int slots = 0;
             ScanStockMaterials();
-            if (stockMaterials == null) return 0;
+            if (stockMaterials == null || ReferenceEquals(filledBy, stockMaterials) && filledMaterials.All(m => m)) return 0;
             foreach (var shaderName in FillFromStockShaders)
             {
                 if (!glassDonors.TryGetValue(shaderName, out var donor) || !donor) continue;
@@ -665,6 +676,7 @@ namespace A55BEvictor
                         }
                     }
             }
+            filledBy = stockMaterials;
             return slots;
         }
 

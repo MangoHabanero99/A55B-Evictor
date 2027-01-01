@@ -140,11 +140,27 @@ namespace A55BEvictor
         // within 1 km and every 0.25 s otherwise (A55BView.Due); the broken-leg check runs every frame
         Renderer[] watch; Component unit; float nextSlow;
 
+        // 2026-12-31: with its gear up and locked the game's LandingGear is off, and only a gear order or the loss of a leg can move anything (0.35 IL: OnSetGear,
+        // BreakWheel). So on another player's plane this rests then, once every leg is posed behind shut doors, until the game raises one of those two events
+        const int LockedRetracted = 1;
+        System.Reflection.FieldInfo fGearState; bool hookTried, hooked;
+        void RestStowed()
+        {
+            if (!A55BView.Remote(unit) || FastRead.Int(fGearState ??= FastRead.Up(unit.GetType(), "gearState"), unit) != LockedRetracted) return;
+            if (!hookTried)
+            {
+                hookTried = true; int legs = 0;
+                foreach (var c in unit.GetComponentsInChildren(unit.GetType().Assembly.GetType("LandingGear", true), true)) if (A55BView.WakeOn(this, c, "onGearBreak")) legs++;
+                hooked = legs == foldDriver.Length && A55BView.WakeOn(this, unit, "onSetGear");
+            }
+            if (hooked) enabled = false;
+        }
+
         void LateUpdate()
         {
             Ensure();
             if (watch == null) { watch = A55BView.Watch(nodes); unit = GetComponent("Aircraft"); }
-            bool due = A55BView.Due(watch, unit, ref nextSlow, .25f);
+            bool due = A55BView.Due(watch, unit, ref nextSlow, .25f), still = due;
             for (int g = 0; g < foldDriver.Length; g++)
             {
                 if (broken[g]) continue;
@@ -160,8 +176,9 @@ namespace A55BEvictor
                 float fold = Fold(g), frame = Frame(fold, DoorOpen(g));
                 if (Mathf.Abs(frame - shown[g]) > 1e-3f) PoseAt(g, frame);
                 if (slide[g]) Compress(g, fold < .01f ? Mathf.Clamp(Compression(g), -.05f, 1f) : 0f);
-                Stowed(g, frame >= shutFrame - .01f);
+                Stowed(g, frame >= shutFrame - .01f); still &= stowHidden[g];
             }
+            if (still) RestStowed();
         }
 
         // 2026-12-18 (pilot, a screenshot of two dark dots on the nose's side panel: "in high G turns the landing gear lights pop

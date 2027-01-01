@@ -83,10 +83,12 @@ namespace A55BEvictor
             new Job { name = "stacked loads", run = A55BPackStacks.Make },
             new Job { name = "shaders of the screens' materials", run = A55BCompat.UseGameShaders },
             new Job { name = "loading pictures' side", run = A55BLoadingSide.Put },
+            new Job { name = "look ahead", run = A55BCompat.LookAhead },
         };
         float nextCheck;
         void Update()
         {
+            A55BView.Wake();
             A55BFactoryStock.Step();   // one A-55B for each SFB-81 a factory finishes (host only)
             if (Time.unscaledTime < nextCheck) return;
             nextCheck = Time.unscaledTime + 2f;

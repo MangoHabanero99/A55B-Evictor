@@ -91,6 +91,20 @@ namespace A55BEvictor
                 A55BCompat.RepairWarningLights(aircraft); A55BCompat.FillGlassTextures(aircraft);
             }
             catch (System.Exception e) { Debug.LogWarning("A-55B 0.35 cockpit repair failed: " + e.Message); }
+            try { HookPhysicsLod(); } catch (System.Exception e) { Debug.LogWarning("A-55B airframe: no word of a change of physics: " + e.Message); }
+        }
+
+        // The game has just given every section a new body (Aircraft.SetComplexPhysics raises this after the last joint), and Unity forgets ignored pairs then: at once, not at the next look a
+        // second later, or overlapping sections push each other apart on joints that are still soft (2026-12-31, B88). As the SB-3 (Systems.SyncAirframeMass)
+        void OnPhysicsLod()
+        {
+            if (!this) return;
+            try { IgnoreSelf(); Stiffen(); next = 0f; } catch (System.Exception e) { Debug.LogWarning("A-55B airframe at a change of physics: " + e.Message); }
+        }
+        void HookPhysicsLod()
+        {
+            var craft = GetComponent("Aircraft"); var ev = craft ? craft.GetType().GetEvent("onSetPhysicsLod", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic) : null;
+            if (ev != null && ev.EventHandlerType == typeof(System.Action)) ev.GetAddMethod(true).Invoke(craft, new object[] { (System.Action)OnPhysicsLod });
         }
 
         void Start()
@@ -270,7 +284,7 @@ namespace A55BEvictor
             for (int i = 0; i < parts.Length; i++)
             {
                 var p = parts[i]; if (!p) continue;
-                var rb = p.GetComponent<Rigidbody>(); if (!rb) continue;
+                var rb = p.GetComponent<Rigidbody>(); if (!rb || (A55BCompat.PartDetached(p) && !p.GetComponent<Joint>())) continue;      // a loose wreck keeps the solver steps the game gave it
                 rb.solverIterations = Mathf.Max(rb.solverIterations, solverIterations);
                 rb.solverVelocityIterations = Mathf.Max(rb.solverVelocityIterations, velocityIterations);
                 if (jointHeavier == 1f) continue;   // off (in-game test 12: unequal joint pushes sank the airframe onto its nose)

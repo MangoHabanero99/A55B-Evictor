@@ -35,38 +35,16 @@ To update, replace the old `A-55B_Evictor_<version>.dll` with the new one. To un
 The single DLL holds the aircraft's code and its Blueprinter package. Blueprinter finds the package inside the DLL when the game loads. Check `BepInEx\LogOutput.log` for:
 
 ```
-A-55B Evictor runtime 1.0.8 loaded.
+A-55B Evictor runtime 1.0.9 loaded.
 ```
 
-## What's new in 1.0.8
-
-### New Features
-- Fuel dump: hold the engine key (Toggle Engine) in flight to dump fuel and burn it behind the tail. It stops at 20% fuel and flares work less well while it burns
-- Voice calls for TFR and the fuel dump. Each can be turned off in the settings
-- The flight info screen shows the keys for TFR and the fuel dump
-- Two new skins, Bare Metal and Woodland Stalker, and a cleaner finish on the others. Skins made for 1.0.0 and newer still fit
-- AGR-50: new rocket, and new pods with a launch door on each tube, including a 12-tube pod for the glove pylons
-- New loads: AGM-68 x4, AGM-99 x3, GBM-500LR x2, GPO-2P Auger x2 and AShM-300 on the glove pylons, GPO-500 x2 and PAB-250 x3 on the outer pylons
-- New throttle handles and landing gear lever
-- Deeper engine sound and a stronger afterburner outside, both softer in the cockpit, and a quieter radar lock tone
-- New default loadout, and a new loadout for the Depot Strike mission
+## What's new in 1.0.9
 
 ### Bug Fixes
-- Weapons of one kind leave the outer pylons first, then the inner ones, and the bomb bays last
-- The AGR-50's aiming circle on the 3D HUD has its right size, and its range ring fills with distance
-- The stores page shows LOST for a pylon that has broken off
-- The gear lever flips when you use it instead of creeping along with the legs
-- The flight assist message says Flight Assist, not Stability Assist
-- Gaps at the 25mm and 76mm guns, stray lines on the skins, and a canopy frame that looked paper-thin from outside
-
-### Balance Changes
-- Fuel: 12,000 kg (was 10,000). That lasts 50 minutes at full power without afterburner (was 42), or 20 minutes with it (was 17)
-- Maximum weight: 45 t (was 40 t)
-- AGR-50: top speed Mach 3.2 (was 3), armor penetration 2,100 (was 2,000), a 10-second motor (was 20), slightly less agile, $200K a round (was $150K)
-- The glove pylons carry the most now, and the pylons further out carry less. With the worst load the wings still sweep to 53 degrees (was 39)
-- Most you can carry of each weapon, all stations together:
-  - More: AGR-50 48 (was 36), PAB-250 52 (was 48), GBM-500LR 12 (was 10), AShM-300 5 (was 3)
-  - Fewer: PAB-125 72 (was 82), PAB-80LR 62 (was 72), PAB-250LR 46 (was 48), AGM-68 30 (was 32), AAM-29 and AAM-36 12 each (was 14), MMR-S3 8 (was 10), and with Aryx's weapon pack one 30mm swivel gun, now under the rear bay (was 2 on the glove pylons)
+- Multiplayer slowdown: an A-55B flying near you used to cost about 2.6 times as much frame time as the average stock jet. Now it costs about 1.4 times, so most of the extra cost is gone. With eight of them nearby, our test PC went from about 110 to 150 FPS
+- Servers: the work for each A-55B went from about 2.1 times the average stock jet's to about 1.3 times
+- Less stutter when A-55Bs crash in the distance
+- Blue & White Pixel skin: the pattern on the tail no longer breaks into slanted blocks of different blues
 
 Older versions are in the [changelog](CHANGELOG.md).
 

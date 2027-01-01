@@ -88,7 +88,7 @@ namespace A55BEvictor
             }
         }
 
-        bool failed; bool[] stopped, rested; Component self;
+        bool failed, resting, hooked; bool[] stopped, rested; Component self;
         // 2026-12-18 (code review): per side, its holds carry physics (A55BPhysicsNodes.Carries): posed whatever the camera does;
         // likewise the root holds
         bool[] sidePhysics; bool rootPhysics;
@@ -301,6 +301,13 @@ namespace A55BEvictor
                 // were at rest, and they came back only at the first physics step after the view changed. The aircraft the
                 // camera follows (the pilot's own, or one spectated) is posed whether its wings are on screen or not
                 if (!self) self = GetComponent("Aircraft");
+                // 2026-12-31: at rest without joints, as A55BRigidDraw; back with them, the sweep is eased from nothing (Unseen)
+                if (A55BPhysicsNodes.HoldsRest(self)) { if (!resting) { resting = true; foreach (var h in rootHold) if (h) Rest(h); for (int s = 0; s < wing.Length; s++) { Reset(s); Unseen(s); } }
+                    // a wing called lost lets go of its hinge on every plane with joints, drawn rigid or not (B57)
+                    if (A55BPhysicsNodes.Simple(self)) A55BPhysicsNodes.Sleep(this, self, ref hooked);
+                    else for (int s = 0; s < wing.Length; s++) if (!stopped[s] && Gone(wing[s])) { Release(wing[s]); stopped[s] = true; }
+                    return; }
+                resting = false;
                 if (sidePhysics == null || sidePhysics.Length != wing.Length) FindPhysics();
                 bool followed = A55BView.Followed(self);
                 bool anySeen = followed || rootPhysics;

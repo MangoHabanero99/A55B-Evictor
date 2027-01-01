@@ -120,6 +120,7 @@ namespace A55BEvictor
             bool inCockpit = A55BView.CockpitView(aircraft);
             int boot = inCockpit ? A55BBoot.Phase(aircraft) : A55BBoot.Cold;
             bool on = inCockpit && boot != A55BBoot.Cold;
+            if (!inCockpit && (!built || !page.gameObject.activeSelf) && A55BView.Rest(this, aircraft)) { haveVelocity = false; return; }
             if (!built) { if (!on) return; try { Build(); } catch (Exception e) { failed = true; Debug.LogWarning("A55BTelemetry: screen not built: " + e.Message); return; } }
             if (page.gameObject.activeSelf != on) page.gameObject.SetActive(on);
             if (!on) return;

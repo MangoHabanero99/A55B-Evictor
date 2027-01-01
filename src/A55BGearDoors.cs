@@ -44,24 +44,18 @@ namespace A55BEvictor
         readonly RaycastHit[] hits = new RaycastHit[16];
         readonly Vector3[] corners = new Vector3[8];
         readonly HashSet<Collider> own = new HashSet<Collider>();
-        Component aircraft; A55BGearClip clip; FieldInfo fRadarAlt, fParts; float ownAt = -99f; bool failed;
+        Component aircraft; A55BGearClip clip; FieldInfo fRadarAlt, fParts; float ownAt = -99f, nextLook; bool failed, apart;
 
         void Start()
         {
             aircraft = GetComponent("Aircraft"); clip = GetComponent<A55BGearClip>();
             if (aircraft) { fRadarAlt = Up(aircraft.GetType(), "radarAlt"); fParts = Up(aircraft.GetType(), "partLookup"); }
             var partType = aircraft ? aircraft.GetType().Assembly.GetType("UnitPart") : null;
-            var byName = new Dictionary<string, Transform>();
-            foreach (var t in GetComponentsInChildren<Transform>(true)) if (!byName.ContainsKey(t.name)) byName[t.name] = t;
-            // 2026-12-18 (code review): in Complex Physics the sections may already be off the root here; look under the game's
-            // part list and the gear clip's own nodes too
-            if (fParts != null && fParts.GetValue(aircraft) is System.Collections.IEnumerable parts)
-                foreach (var p in parts) if (p is Component pc && pc) foreach (var t in pc.GetComponentsInChildren<Transform>(true)) if (!byName.ContainsKey(t.name)) byName[t.name] = t;
-            if (clip) foreach (var t in clip.nodes) if (t && !byName.ContainsKey(t.name)) byName[t.name] = t;
             foreach (var n in DoorNames)
             {
-                if (!byName.TryGetValue(n, out var node)) continue;
-                var mf = node.GetComponent<MeshFilter>(); if (!mf || !mf.sharedMesh) continue;
+                // each hangs on its hinge, which the clip holds wherever the section is; reading every node's name took 1 to 4 ms a plane (2026-12-23, crash probe)
+                Transform node = null; if (clip) foreach (var hinge in clip.nodes) if (hinge && (node = hinge.Find(n))) break;
+                var mf = node ? node.GetComponent<MeshFilter>() : null; if (!mf || !mf.sharedMesh) continue;
                 doors.Add(new Door { node = node, home = node.parent, bounds = mf.sharedMesh.bounds, part = partType != null ? node.GetComponentInParent(partType) : null });
             }
             if (doors.Count == 0) enabled = false;
@@ -79,13 +73,15 @@ namespace A55BEvictor
             try
             {
                 float radarAlt = aircraft ? FastRead.Float(fRadarAlt, aircraft) : 0f;
-                bool any = false;
+                // high up, only a door on a broken-off section can touch anything: which ones have, five times a second is enough (2026-12-31)
+                if (radarAlt > CheckRadarAlt && !apart) { if (Time.time < nextLook) return; nextLook = Time.time + .2f; }
+                bool any = false; apart = false;
                 foreach (var d in doors)
                 {
                     if (d.loose || !d.node || d.node.parent != d.home) continue;
                     any = true;
                     bool attached = d.part ? !A55BCompat.PartDetached(d.part) : d.node.IsChildOf(transform);
-                    if (attached && radarAlt > CheckRadarAlt) continue;
+                    apart |= !attached; if (attached && radarAlt > CheckRadarAlt) continue;
                     if (!d.body || !d.node.IsChildOf(d.body.transform)) d.body = d.node.GetComponentInParent<Rigidbody>();
                     if (!d.body || !CanReachBreakSpeed(d)) continue;
                     if (Touching(d, out float speed) && speed >= BreakSpeed) TearOff(d);
@@ -169,7 +165,7 @@ namespace A55BEvictor
                 foreach (var r in lods[i].renderers) { if (r && set.Contains(r)) changed = true; else keep.Add(r); }
                 lods[i].renderers = keep.ToArray();
             }
-            if (changed) lg.SetLODs(lods);
+            if (changed) { float size = lg.size; var middle = lg.localReferencePoint; lg.SetLODs(lods); if (lg.size > size) { lg.size = size; lg.localReferencePoint = middle; } }      // as A55BLods: never grows
         }
 
         // read at each tear-off: the floating origin belongs to the scene

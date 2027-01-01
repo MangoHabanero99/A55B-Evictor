@@ -53,7 +53,8 @@ namespace A55BEvictor
                     foreach (var r in lods[l].renderers) if (r && !gone.Contains(r)) keep.Add(r);
                     lods[l].renderers = keep.ToArray();
                 }
-                group.SetLODs(lods);
+                // SetLODs measures anew, and a torn-off gear leg still on this list can be a kilometre away: the group may shrink, never grow (2026-12-31)
+                float size = group.size; var middle = group.localReferencePoint; group.SetLODs(lods); if (group.size > size) { group.size = size; group.localReferencePoint = middle; }
                 for (int b = 0; b < batch.Count; b++)
                 {
                     var item = batch[b];
@@ -84,7 +85,8 @@ namespace A55BEvictor
             var near = new List<Renderer>(16);
             var far = new List<Renderer>(4);
             part.GetComponentsInChildren(true, scratch);
-            foreach (var r in scratch) if (r && r.GetComponentInParent(aeroType) == part && !OwnGroup(r, part)) near.Add(r);
+            // effects stay out, as in the root group: a fire trail would make the section as large as its smoke, drawn in full from far off (2026-12-31)
+            foreach (var r in scratch) if (r && (r is MeshRenderer || r is SkinnedMeshRenderer) && r.GetComponentInParent(aeroType) == part && !OwnGroup(r, part)) near.Add(r);
             scratch.Clear();
             for (int i = 0; i < lod1.Length && i < lod1Part.Length; i++) if (lod1Part[i] == p && lod1[i]) { far.Add(lod1[i]); near.Remove(lod1[i]); }
             if (near.Count == 0 && far.Count == 0) return;

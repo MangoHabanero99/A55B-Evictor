@@ -31,12 +31,16 @@ namespace A55BEvictor
             ready = true;
         }
 
+        /// <summary>The crew may have left (A55BCrewless, which looks for that on every plane anyway).</summary>
+        internal void Wake() { if (waiting) enabled = true; waiting = false; woken = true; }
+        bool waiting, woken;
+
         void Update()
         {
             if (!ready) return;
             if (t < 0f)
             {
-                if (!FastRead.Bool(fEjected, aircraft)) return;   // cached IL read, no boxing (2026-12-18 review)
+                if (!FastRead.Bool(fEjected, aircraft)) { if (!woken && A55BView.Unattended(aircraft)) { waiting = true; enabled = false; } return; }   // cached IL read, no boxing (2026-12-18 review)
                 t = 0f;
             }
             if (t >= 1f) { enabled = false; return; }   // out and staying out: nothing left to do

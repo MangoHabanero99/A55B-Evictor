@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.9
+
+Requires Nuclear Option 0.35 and Blueprinter 2.2.0 or newer.
+
+Bug Fixes
+- Multiplayer slowdown: an A-55B flying near you used to cost about 2.6 times as much frame time as the average stock jet. Now it costs about 1.4 times, so most of the extra cost is gone. With eight of them nearby, our test PC went from about 110 to 150 FPS
+- Servers: the work for each A-55B went from about 2.1 times the average stock jet's to about 1.3 times
+- Less stutter when A-55Bs crash in the distance
+- Blue & White Pixel skin: the pattern on the tail no longer breaks into slanted blocks of different blues
+
 ## 1.0.8
 
 Requires Nuclear Option 0.35 and Blueprinter 2.2.0 or newer.

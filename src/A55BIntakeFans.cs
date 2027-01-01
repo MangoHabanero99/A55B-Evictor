@@ -37,6 +37,7 @@ namespace A55BEvictor
 
         void Update()
         {
+            if (A55BView.Headless) { enabled = false; return; }      // drawing only
             if (failed) return;
             try
             {

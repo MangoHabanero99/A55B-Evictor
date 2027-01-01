@@ -11,6 +11,8 @@
 //   its joint anchors or lift node, so physics is untouched) turns about the wing1 / wing2 cut by cut1Degrees x shown, and the
 //   wingtip's also about the wing2 / tip cut by cut2Degrees x shown. Pivots and axes are in each part's own space, so the flex
 //   follows the swing wing at any sweep and needs no shared hierarchy (in Complex Physics the parts leave it at spawn).
+// Only the plane the player on this computer flies flexes (pilot, 2026-12-31: "turn off wing flex on other planes ... just for visuals for the pilot"; no stock plane
+// flexes): every other one eases to rest and then does nothing here.
 // A side whose outer wing has broken away goes back to rest. Drawn only while a flexing part is on screen, except a side whose
 // flex nodes carry physics (the outer pylons' hardpoints with their stores: colliders, launch points), which is posed every physics
 // step on every copy whatever the camera does (2026-12-18, code review: A55BPhysicsNodes).
@@ -40,7 +42,7 @@ namespace A55BEvictor
         const BindingFlags Any = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
         Rigidbody body; Vector3 lastVelocity; float lastTime = -1f, loadG = 1f, nextMass;
         float[] shown, posed; float totalMass = -1f; float[] partMass; bool[] sidePhysics;
-        Component unit; FieldInfo fMass, fParts; bool failed;
+        Component unit; FieldInfo fMass, fParts; bool failed, looked, mine, resting; Func<object, bool> isLocal; float nextLocal;
 
         static FieldInfo Up(Type t, string n) { for (var x = t; x != null; x = x.BaseType) { var f = x.GetField(n, Any | BindingFlags.DeclaredOnly); if (f != null) return f; } return null; }
 
@@ -53,6 +55,13 @@ namespace A55BEvictor
         void FixedUpdate()
         {
             if (failed) return;
+            if (Time.time >= nextLocal)
+            {
+                nextLocal = Time.time + .25f; if (!unit) unit = GetComponent("Aircraft");
+                if (!looked && unit) { looked = true; isLocal = A55BView.LocalTest(unit); }
+                mine = unit && isLocal != null && isLocal(unit); if (mine) resting = false;
+            }
+            if (resting) { A55BView.Rest(this, unit); return; }
             if (!body) { body = GetComponent<Rigidbody>(); if (!body) return; }
             var v = body.velocity;
             if (lastTime < 0f) { lastVelocity = v; lastTime = Time.fixedTime; return; }
@@ -77,7 +86,7 @@ namespace A55BEvictor
                 {
                     var p = o as Component; if (!p || Gone(p)) continue;
                     fMass = fMass ?? Up(p.GetType(), "mass");
-                    if (fMass != null) w += (float)fMass.GetValue(p);
+                    w += FastRead.Float(fMass, p);
                 }
             totalMass = w > 1000f ? w : (body ? body.mass : 20000f);
             if (partMass == null || partMass.Length != outboardParts.Length) partMass = new float[outboardParts.Length];
@@ -86,7 +95,7 @@ namespace A55BEvictor
                 var p = outboardParts[i];
                 if (!p || Gone(p)) { partMass[i] = 0f; continue; }
                 fMass = fMass ?? Up(p.GetType(), "mass");
-                partMass[i] = fMass != null ? (float)fMass.GetValue(p) : 0f;
+                partMass[i] = FastRead.Float(fMass, p);
             }
         }
 
@@ -117,7 +126,7 @@ namespace A55BEvictor
                 for (int s = 0; s < shown.Length; s++)
                 {
                     bool gone = s < sideWing.Length && Gone(sideWing[s]);
-                    float target = gone ? 0f : Mathf.Clamp(LimitFraction(s, loadG), minShown, maxShown);
+                    float target = gone || !mine ? 0f : Mathf.Clamp(LimitFraction(s, loadG), minShown, maxShown);
                     shown[s] = Mathf.Lerp(shown[s], target, 1f - Mathf.Exp(-Time.deltaTime / Mathf.Max(.01f, flexLag)));
                     if (gone) shown[s] = 0f;
                     // the aircraft the camera follows is posed off screen too (A55BWingHold: the first frame of an outside view)
@@ -127,6 +136,7 @@ namespace A55BEvictor
                     if (!float.IsNaN(posed[s]) && Mathf.Abs(shown[s] - posed[s]) < .002f) continue;
                     Pose(s, shown[s]); posed[s] = shown[s];
                 }
+                if (!mine && Array.TrueForAll(shown, x => Mathf.Abs(x) < .002f)) { for (int s = 0; s < shown.Length; s++) { Pose(s, 0f); shown[s] = posed[s] = 0f; } resting = true; lastTime = -1f; }
             }
             catch (Exception e) { failed = true; foreach (var n in nodes) if (n) { n.localPosition = Vector3.zero; n.localRotation = Quaternion.identity; } Debug.LogWarning("A55BWingFlex: wing flex stopped: " + e.Message); }
         }

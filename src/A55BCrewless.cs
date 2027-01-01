@@ -40,8 +40,10 @@ namespace A55BEvictor
             (cockpitPart && A55BCompat.PartDetached(cockpitPart)) || FastRead.Bool(fEjected, aircraft);
 
         void OnDestroy() { if (Application.isPlaying && aircraft) A55BCameraRescue.AircraftGone(aircraft, cockpitPart); }
-        void FixedUpdate() => Step();
-        void LateUpdate() { Step(); if (wrecked && !seatsFailed) try { HideStockSeat(); } catch (Exception e) { seatsFailed = true; Debug.LogWarning("A-55B: the stock seat left by the pilot stays in the cockpit: " + e.Message); } }
+        // On a machine that only watches the plane (not its pilot's, not the server) one look a frame is enough until it is a wreck: its inputs come over the network
+        bool looked, watching;
+        void FixedUpdate() { if (!watching || wrecked) Step(); }
+        void LateUpdate() { Step(); if (!looked && A55BView.Remote(aircraft)) { looked = true; watching = aircraft.GetType().GetProperty("IsServer", Any)?.GetValue(aircraft, null) is false; } if (wrecked && !seatsFailed) try { HideStockSeat(); } catch (Exception e) { seatsFailed = true; Debug.LogWarning("A-55B: the stock seat left by the pilot stays in the cockpit: " + e.Message); } }
 
         // Pilot, 2026-12-23: "why does the stock ejection seat show up after I eject from cockpit on land?" Game 0.35 (IL): landed (below 5 m and 2.5 m/s) the game leaves the
         // escape capsule alone and spawns its one stock pilot, who bails out; so does he once the capsule is down. He is built with a stock ejection seat, which
@@ -96,7 +98,7 @@ namespace A55BEvictor
             if (!wrecked)
             {
                 if (!Crewless()) return;
-                wrecked = true; A55BCameraRescue.Watch(cockpitPart); Wreck();
+                wrecked = true; if (TryGetComponent<A55BEjectHandle>(out var handle)) handle.Wake(); A55BCameraRescue.Watch(cockpitPart); Wreck();
             }
             Hold();
         }

@@ -28,6 +28,9 @@ namespace A55BEvictor
         // map; every other livery shows the skin's own `_Metallic`
         public string[] maskFor = new string[0];
         public Texture2D[] maskMap = new Texture2D[0];
+        // 2026-12-31: the shader's colour is lerp(_Basecolor, _Livery, vertex colour red). The skin itself is white and shows the livery; plain metal and black
+        // that used to be a second material is black there and shows this small picture of plain colours (the builder's SkinSpots), whatever the livery
+        public Texture2D spots;
         // Performance pass (2026-12-12): enclosed structure (the "<part> internals" meshes inside closed skins) is shipped
         // switched off and drawn only once its section shows damage (stage 1, the first holes), as the SB-3's hidden internals.
         // One line per renderer, from the builder's HiddenInternals table: the renderer and its index in parts. The torn edges and bulkheads
@@ -67,7 +70,7 @@ namespace A55BEvictor
         {
             if (!skin) return;
             intact = new Material(skin) { name = skin.name + " (intact)" };
-            intact.SetFloat(HitPointsId, StageHitPoints[0]);
+            intact.SetFloat(HitPointsId, StageHitPoints[0]); if (spots) intact.SetTexture(BasecolorId, spots);
             stageMats = new Material[StageHitPoints.Length];
             stageMats[0] = intact;
             stage = new int[parts.Length];
@@ -133,17 +136,19 @@ namespace A55BEvictor
         void Bind(int p)
         {
             var part = parts[p]; if (!part) return;
-            var ev = part.GetType().GetEvent("onApplyDamage", Any);
             if (fHitPoints == null) fHitPoints = part.GetType().GetField("hitPoints", Any);
-            if (ev == null || fHitPoints == null) return;
-            var bind = typeof(A55BLivery).GetMethod(nameof(BindTyped), BindingFlags.Instance | BindingFlags.NonPublic)
-                .MakeGenericMethod(ev.EventHandlerType.GetGenericArguments()[0]);
-            bind.Invoke(this, new object[] { part, ev, p });
+            if (eventsOf != part.GetType())      // looked up once a type, not once a part of every plane
+            {
+                eventsOf = part.GetType(); hit = eventsOf.GetEvent("onApplyDamage", Any); off = eventsOf.GetEvent("OnDetach", Any);
+                MethodInfo Typed(string name, EventInfo ev) => typeof(A55BLivery).GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic).MakeGenericMethod(ev.EventHandlerType.GetGenericArguments()[0]);
+                bindHit = hit == null ? null : Typed(nameof(BindTyped), hit); bindOff = off == null || !off.EventHandlerType.IsGenericType ? null : Typed(nameof(BindBreak), off);
+            }
+            if (bindHit == null || fHitPoints == null) return;
+            bindHit.Invoke(this, new object[] { part, hit, p });
             // a break shows every hidden part in the same step, not at the next poll: the torn edges are what the break looks like
-            var off = part.GetType().GetEvent("OnDetach", Any);
-            if (off != null && off.EventHandlerType.IsGenericType)
-                typeof(A55BLivery).GetMethod(nameof(BindBreak), BindingFlags.Instance | BindingFlags.NonPublic).MakeGenericMethod(off.EventHandlerType.GetGenericArguments()[0]).Invoke(this, new object[] { part, off });
+            bindOff?.Invoke(this, new object[] { part, off });
         }
+        static Type eventsOf; static EventInfo hit, off; static MethodInfo bindHit, bindOff;
 
         void BindBreak<T>(Component part, EventInfo ev)
         {
@@ -265,7 +270,7 @@ namespace A55BEvictor
             last = tex; lastGloss = gloss;
         }
 
-        static void Paint(Material m, Texture tex, float gloss, Texture mask) { m.SetTexture(LiveryId, tex); m.SetTexture(BasecolorId, tex); m.SetFloat(GlossId, gloss); m.SetTexture(MetallicId, mask); }
+        void Paint(Material m, Texture tex, float gloss, Texture mask) { m.SetTexture(LiveryId, tex); if (!spots) m.SetTexture(BasecolorId, tex); m.SetFloat(GlossId, gloss); m.SetTexture(MetallicId, mask); }
 
         Texture MaskOf(Texture tex)
         {

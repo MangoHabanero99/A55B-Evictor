@@ -57,7 +57,7 @@ namespace A55BEvictor
         public static readonly Color Flame = new Color(1f, .48f, .14f), FlameholderFlame = new Color(1f, .36f, .08f);
         public static readonly Color BlueFlame = new Color(.32f, .42f, 1f);
         static readonly int EmissionId = Shader.PropertyToID("_EmissionColor");
-        FieldInfo fThrustRatio; MaterialPropertyBlock glowBlock; float[] heat; float heatClock = -1f;
+        FieldInfo fThrustRatio; Color[] glowShown; MaterialPropertyBlock glowBlock; float[] heat; float heatClock = -1f;
 
         public const float MinLength = .45f, MinBrightness = .28f, ShakeLength = .04f, Flicker = .18f;
         // Pilot, 2026-12-10: "Tweak the afterburner jet flame to look more realistic, analyze how real jets look". A real reheat plume
@@ -124,6 +124,7 @@ namespace A55BEvictor
 
         void Update()
         {
+            if (A55BView.Headless) { enabled = false; return; }      // drawing only
             if (watch == null)
             {
                 var w = new System.Collections.Generic.List<Renderer>();
@@ -166,12 +167,14 @@ namespace A55BEvictor
             Color core = Color.Lerp(BlueFlame, Flame, hot), holderCol = Color.Lerp(BlueFlame, FlameholderFlame, hot);
             Color linerCol = Color.Lerp(Flame, core, PipeLinerBlue);
             Color turbine = dry + core * (ReheatTurbine * r), liner = dry * LinerBounce + linerCol * (ReheatLiner * r), holder = holderCol * (ReheatFlameholder * r);
-            if (glowBlock == null) glowBlock = new MaterialPropertyBlock();
+            if (glowBlock == null) { glowBlock = new MaterialPropertyBlock(); glowShown = Array.ConvertAll(glowRenderers, _ => new Color(float.NaN, 0f, 0f)); }
             for (int k = 0; k < glowRenderers.Length && k < glowEngine.Length; k++)
             {
                 var rend = glowRenderers[k]; if (!rend || glowEngine[k] != i) continue;
                 Color c = k < glowKind.Length ? (glowKind[k] == GlowTurbine ? turbine : glowKind[k] == GlowLiner ? liner : holder) : Color.black;
                 if (k < glowOnNozzle.Length && glowOnNozzle[k] != 0 && !nozzleAttached) c = Color.black;
+                if (Application.isPlaying && c == glowShown[k]) continue;      // steady, dry: as it was last written (nobody else writes these blocks)
+                glowShown[k] = c;
                 int slot = k < glowSlot.Length ? glowSlot[k] : 0;
                 rend.GetPropertyBlock(glowBlock, slot);
                 glowBlock.SetColor(EmissionId, c);
@@ -206,7 +209,9 @@ namespace A55BEvictor
             PipeGlow(i, nozzle, attached, amount, time);
             float intensity = lit ? Mathf.Lerp(MinBrightness, 1f, Mathf.Pow(shown, .7f)) * NightGain() : 0f;
             float flicker = 1f;
-            if (pivot)
+            // unlit and already written dark: leave it (the native stage switches the renderer on again when it lights)
+            bool settled = !lit && unlit[i] && Application.isPlaying;
+            if (pivot && !settled)
             {
                 pivot.localScale = restScale[i]; pivot.localPosition = restPos[i];
                 if (lit)
@@ -220,8 +225,6 @@ namespace A55BEvictor
                     flicker += Flicker * (.8f * Noise(time * 27f, i * 5.1f) + .2f * Noise(i * 9.7f, time * 61f));
                 }
             }
-            // unlit and already written dark: leave it (the native stage switches the renderer on again when it lights)
-            bool settled = !lit && unlit[i] && Application.isPlaying;
             unlit[i] = !lit;
             if (!flame) return 0f;
             if (settled) { if (flame.enabled) flame.enabled = false; return 0f; }

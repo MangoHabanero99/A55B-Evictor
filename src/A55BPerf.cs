@@ -194,8 +194,105 @@ namespace A55BEvictor
         // the camera follows this aircraft in any mode (the local pilot's own aircraft, or one being spectated)
         internal static bool Followed(Component aircraft) { Refresh(aircraft); return aircraft && following == aircraft; }
         internal static Camera MainCamera(Component any) { Refresh(any); return main; }
+        // GameManager.IsLocalAircraft(Unit or Aircraft), as a delegate on the aircraft object
+        internal static Func<object, bool> LocalTest(Component aircraft)
+        {
+            if (localTestFor != aircraft.GetType()) { localTest = MakeLocalTest(aircraft); localTestFor = aircraft.GetType(); }      // compiled once, not for every plane
+            return localTest;
+        }
+        static Func<object, bool> localTest; static Type localTestFor;
+        static Func<object, bool> MakeLocalTest(Component aircraft)
+        {
+            var all = aircraft.GetType().Assembly.GetType("GameManager")?.GetMethods(Static);
+            var m = all == null ? null : Array.Find(all, x => x.Name == "IsLocalAircraft" && x.ReturnType == typeof(bool) && x.GetParameters().Length == 1 && x.GetParameters()[0].ParameterType.IsInstanceOfType(aircraft));
+            if (m == null) return null;
+            try
+            {
+                var p = System.Linq.Expressions.Expression.Parameter(typeof(object), "a");
+                var call = System.Linq.Expressions.Expression.Call(m, System.Linq.Expressions.Expression.Convert(p, m.GetParameters()[0].ParameterType));
+                return System.Linq.Expressions.Expression.Lambda<Func<object, bool>>(call, p).Compile();
+            }
+            catch (Exception) { return null; }
+        }
         // Unit.displayDetail: 1000 m / distance to the camera (1 and more within 1 km); 1 when it cannot be read
         internal static float Detail(Component unit) { Look(unit); return fDetail != null && unit ? FastRead.Float(fDetail, unit, 1f) : 1f; }
+
+        // ---- planes somebody else flies (2026-12-31). As stock (BayDoor, Canopy, LandingGear), a component with nothing to do there switches itself off.
+        // The game never turns such a plane into a locally flown one after its spawn (0.35 IL: Aircraft.SetLocalSim); our own plane and this machine's AI never rest.
+        static FieldInfo fRemote;
+        /// <summary>Another machine flies it (Unit.remoteSim, set at the network spawn).</summary>
+        internal static bool Remote(Component aircraft) => aircraft && FastRead.Bool(fRemote ??= FastRead.Up(aircraft.GetType(), "<remoteSim>k__BackingField"), aircraft);
+
+        /// <summary>A server without a screen (the game's own GameManager.IsHeadless test; its grass switches itself off there too, DetailRenderer.Awake).</summary>
+        internal static readonly bool Headless = SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null;
+        /// <summary>Nobody here flies it or sees it: another machine's plane, or any plane on such a server.</summary>
+        internal static bool Unattended(Component aircraft) => aircraft && (Headless || Remote(aircraft));
+
+        // what only its own pilot or a spectator sees (cockpit, screens): off until the camera follows the plane or it is the local player's. One look a frame for all of them (Wake)
+        static readonly List<(Behaviour script, Component aircraft)> resting = new List<(Behaviour, Component)>();
+        static Func<UnityEngine.Object> localAircraft; static bool localLooked, rested; static UnityEngine.Object seenFollowing, seenLocal; static int wakeFrame = -9;
+        static UnityEngine.Object FollowingNow() => FastRead.Object(fInstance, null) is UnityEngine.Object mgr && mgr ? FastRead.Object(fFollowing, mgr) as UnityEngine.Object : null;     // not Refresh: its once-a-frame answer must not be taken earlier than before
+
+        /// <summary>The local player's own plane, asked once a frame for all of them. True for every plane when the game cannot be asked.</summary>
+        internal static bool Mine(Component aircraft)
+        {
+            if (!aircraft) return true;
+            if (mineFrame != Time.frameCount)
+            {
+                mineFrame = Time.frameCount; if (!localLooked) { localLooked = true; localAircraft = LocalAircraft(aircraft.GetType().Assembly); }
+                mine = localAircraft?.Invoke();
+            }
+            return localAircraft == null || mine == aircraft;
+        }
+        static int mineFrame = -1; static UnityEngine.Object mine;
+        /// <summary>Switches the script off and returns true when nobody here flies the plane (Unattended) or follows it. False, and nothing done, whenever that cannot be told.</summary>
+        internal static bool Rest(Behaviour script, Component aircraft)
+        {
+            if (Time.frameCount - wakeFrame > 1 || !Unattended(aircraft)) return false;
+            Look(aircraft);
+            if (!localLooked) { localLooked = true; localAircraft = LocalAircraft(aircraft.GetType().Assembly); }
+            if (localAircraft == null || fInstance == null || fFollowing == null || FollowingNow() == aircraft || localAircraft() == aircraft) return false;
+            resting.RemoveAll(r => !r.script);
+            resting.Add((script, aircraft)); rested = true; script.enabled = false; return true;
+        }
+        /// <summary>Every frame, from the plugin: wakes what rests on the plane now followed or flown from here.</summary>
+        internal static void Wake()
+        {
+            wakeFrame = Time.frameCount;
+            if (resting.Count == 0) return;
+            try
+            {
+                var f = FollowingNow(); var l = localAircraft();
+                if (!rested && ReferenceEquals(f, seenFollowing) && ReferenceEquals(l, seenLocal)) return;
+                rested = false; seenFollowing = f; seenLocal = l;
+                for (int i = resting.Count - 1; i >= 0; i--) if (resting[i].aircraft == f || resting[i].aircraft == l) { var s = resting[i].script; resting.RemoveAt(i); if (s) s.enabled = true; }
+            }
+            catch (Exception e)
+            {
+                localAircraft = null; foreach (var r in resting) if (r.script) r.script.enabled = true;
+                resting.Clear(); Debug.LogWarning("A-55B: the cockpits of others' planes are kept running: " + e.Message);
+            }
+        }
+        // GameManager.GetLocalAircraft(out Aircraft) as a delegate; null when nobody here flies
+        static Func<UnityEngine.Object> LocalAircraft(Assembly game)
+        {
+            try
+            {
+                var m = game.GetType("GameManager").GetMethod("GetLocalAircraft", Static); var v = System.Linq.Expressions.Expression.Variable(m.GetParameters()[0].ParameterType.GetElementType());
+                return System.Linq.Expressions.Expression.Lambda<Func<UnityEngine.Object>>(System.Linq.Expressions.Expression.Block(new[] { v }, System.Linq.Expressions.Expression.Call(m, v), System.Linq.Expressions.Expression.Convert(v, typeof(UnityEngine.Object)))).Compile();
+            }
+            catch (Exception) { return null; }
+        }
+
+        /// <summary>Has a game event (Action or Action of one thing) switch the script on again; false when there is no such event.</summary>
+        internal static bool WakeOn(Behaviour script, Component source, string name)
+        {
+            var ev = source ? source.GetType().GetEvent(name, Any) : null; if (ev == null) return false;
+            Action wake = () => { if (script) script.enabled = true; }; var t = ev.EventHandlerType;
+            ev.GetAddMethod(true).Invoke(source, new object[] { t == typeof(Action) ? wake : typeof(A55BView).GetMethod(nameof(OfOne), Static).MakeGenericMethod(t.GetGenericArguments()).Invoke(null, new object[] { wake }) });
+            return true;
+        }
+        static Action<T> OfOne<T>(Action wake) => _ => wake();
 
         // up to max of the largest renderers under these transforms: what a visual-only component watches for "on screen"
         internal static Renderer[] Watch(IEnumerable<Transform> roots, int max = 12)
@@ -226,6 +323,21 @@ namespace A55BEvictor
     static class A55BPhysicsNodes
     {
         const BindingFlags Any = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+
+        /// <summary>The aircraft is in Simple Physics (0.35 IL: SetSimplePhysics merges every part into one body at its build pose, no joints): every
+        /// other player's plane, and AI far from the camera.</summary>
+        internal static bool Simple(Component aircraft) => aircraft && FastRead.Bool(simple ??= FastRead.Up(aircraft.GetType(), "simplePhysics"), aircraft);
+        static FieldInfo simple;
+
+        /// <summary>Joint give is hidden only on the plane the player here flies (pilot, 2026-12-31: "We should only hide the A55 joint wobble on the plane we fly"; no stock plane hides it): on
+        /// every other plane, and without joints on any, the holds rest and each part is drawn where it is.</summary>
+        internal static bool HoldsRest(Component aircraft) => Simple(aircraft) || !A55BView.Mine(aircraft);
+
+        /// <summary>For a script with nothing to do without joints, on a plane nobody here flies: off until the game changes the plane's physics (Aircraft.onSetPhysicsLod).</summary>
+        internal static void Sleep(Behaviour script, Component aircraft, ref bool hooked)
+        {
+            if (A55BView.Unattended(aircraft) && (hooked || (hooked = A55BView.WakeOn(script, aircraft, "onSetPhysicsLod")))) script.enabled = false;
+        }
 
         /// <summary>Every hardpoint transform of the aircraft's weapon manager (Aircraft.weaponManager.hardpointSets[].hardpoints[].transform).</summary>
         internal static HashSet<Transform> Hardpoints(Component aircraft)

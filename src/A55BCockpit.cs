@@ -103,10 +103,7 @@ namespace A55BEvictor
             var ev = Up(at, "onRadarWarning");
             if (ev != null && ev.FieldType.IsGenericType)
             {
-                var arg = System.Linq.Expressions.Expression.Parameter(ev.FieldType.GetGenericArguments()[0], "w");
-                var call = System.Linq.Expressions.Expression.Call(System.Linq.Expressions.Expression.Constant(this), typeof(A55BCockpit).GetMethod(nameof(RadarPing), Any),
-                                                                   System.Linq.Expressions.Expression.Convert(arg, typeof(object)));
-                var handler = System.Linq.Expressions.Expression.Lambda(ev.FieldType, call, arg).Compile();
+                var handler = (Delegate)typeof(A55BCockpit).GetMethod(nameof(RadarHandler), Any).MakeGenericMethod(ev.FieldType.GetGenericArguments()[0]).Invoke(this, null);
                 ev.SetValue(aircraft, Delegate.Combine(ev.GetValue(aircraft) as Delegate, handler));
                 rwrHandler = handler; rwrField = ev;
             }
@@ -136,6 +133,7 @@ namespace A55BEvictor
         readonly Dictionary<object, float> rwrLocks = new Dictionary<object, float>(); readonly List<object> rwrDrop = new List<object>();
         MethodInfo mCheckIsTarget; float rwrNextCheck;
         const float RwrGapWindow = 10f; const int RwrKeepEmitters = 16; readonly List<object> rwrStale = new List<object>();
+        Action<T> RadarHandler<T>() => w => RadarPing(w);
         void RadarPing(object w)
         {
             float now = Time.time; rwrBlinkUntil = Mathf.Max(rwrBlinkUntil, now + rwrBlink);
@@ -155,6 +153,7 @@ namespace A55BEvictor
             }
             rwrLocks[em] = now + hold;
             rwrTargetUntil = Mathf.Max(rwrTargetUntil, now + hold);
+            if (!enabled && !stopped) RwrLocks();      // resting (LateUpdate): the emitters are let go of here
         }
         void RwrLocks()
         {
@@ -189,26 +188,12 @@ namespace A55BEvictor
         {
             bool locked = Time.time < rwrTargetUntil && Time.timeScale > 0f;     // quiet in a pause, which also stops the lock's clock
             if (!locked || RwrVolume <= 0f) { if (rwrSource && rwrSource.isPlaying) rwrSource.Stop(); return; }
-            if (!rwrLooked) { rwrLooked = true; isLocal = LocalTest(); }
+            if (!rwrLooked) { rwrLooked = true; isLocal = A55BView.LocalTest(aircraft); }
             bool local = false;
             if (isLocal != null) try { local = isLocal(aircraft); } catch (Exception) { local = false; }
             if (!local) { if (rwrSource && rwrSource.isPlaying) rwrSource.Stop(); return; }
             if (!rwrMade) MakeRwrSource();
             if (!rwrSource) return; rwrSource.volume = rwrToneVolume * RwrLevel * RwrVolume; if (!rwrSource.isPlaying) rwrSource.Play();
-        }
-        // GameManager.IsLocalAircraft(Unit or Aircraft), as a delegate on the aircraft object
-        Func<object, bool> LocalTest()
-        {
-            var m = aircraft.GetType().Assembly.GetType("GameManager")?.GetMethods(Static)
-                .FirstOrDefault(x => x.Name == "IsLocalAircraft" && x.ReturnType == typeof(bool) && x.GetParameters().Length == 1 && x.GetParameters()[0].ParameterType.IsInstanceOfType(aircraft));
-            if (m == null) return null;
-            try
-            {
-                var p = System.Linq.Expressions.Expression.Parameter(typeof(object), "a");
-                var call = System.Linq.Expressions.Expression.Call(m, System.Linq.Expressions.Expression.Convert(p, m.GetParameters()[0].ParameterType));
-                return System.Linq.Expressions.Expression.Lambda<Func<object, bool>>(call, p).Compile();
-            }
-            catch (Exception) { return null; }
         }
         void MakeRwrSource()
         {
@@ -538,6 +523,7 @@ namespace A55BEvictor
             if (eye && eye.nearClipPlane > .2f) eye.nearClipPlane = .2f;      // the game's cockpit value: its aircraft menu, closing after the first spawn, leaves 1 m
             A55BCockpitShadows.Keep(this, inCockpit); A55BCockpitShade.Keep(this, inCockpit);
             if (inCockpit) { steadied = true; A55BSteadyExposure.Keep(true); } else if (steadied) { steadied = false; A55BSteadyExposure.Keep(false); }
+            if (!inCockpit && A55BView.Rest(this, aircraft)) lastFixed = -1f;      // all of the above has been put back: nothing left to do on another player's plane
         }
 
         // everything posed from given values (LateUpdate: the aircraft's; the editor's review renders: test values)

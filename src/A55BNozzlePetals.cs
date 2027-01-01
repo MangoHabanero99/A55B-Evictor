@@ -23,6 +23,9 @@ namespace A55BEvictor
         public int[] engineOf = new int[0];                // each hinge's index in nozzles
         public Quaternion[] rest = new Quaternion[0];      // each hinge's local rotation at the modelled pose (0 deg)
         public float[] openSign = new float[0];            // +1 or -1: the local X turn that opens it (builder measurement)
+        // 2026-12-31 (pilot: petals without nodes of their own): the shipped plane has each engine's petals as one mesh with an "open" shape (builder,
+        // DrawMerge.Opening) and no hinges; the hinges above are what the builder measures on before it makes them
+        public SkinnedMeshRenderer[] shapes = new SkinnedMeshRenderer[0]; public float shapeDegrees = 10f;      // per engine; its opening at weight 100
         public Renderer[] watch = new Renderer[0];         // one petal per engine: on screen or not
         public float idleOpen = 5f, reheatOpen = 10f, dryClosed = .667f;   // deg, deg, share of the spool (v.62 schedule)
         // the exit at the petal tips, per engine (builder measurement): radius at the modelled pose and its growth per degree open.
@@ -53,6 +56,7 @@ namespace A55BEvictor
 
         void Update()
         {
+            if (A55BView.Headless) { enabled = false; return; }      // drawing only
             if (failed || nozzles.Length == 0) return;
             // performance pass (2026-12-12): also slow beyond 1 km (Unit.displayDetail), as the game's own far effects
             if (!unit) unit = GetComponentInParent(Type.GetType("Aircraft, Assembly-CSharp") ?? typeof(Transform));
@@ -82,6 +86,7 @@ namespace A55BEvictor
                 float deg = Opening(rpm, reheat);
                 if (!float.IsNaN(shown[e]) && Mathf.Abs(deg - shown[e]) < .02f) continue;
                 shown[e] = deg;
+                if (e < shapes.Length && shapes[e]) { shapes[e].SetBlendShapeWeight(0, 100f * Mathf.Clamp01(deg / Mathf.Max(shapeDegrees, .01f))); continue; }
                 for (int i = 0; i < hinges.Length; i++)
                     if (engineOf[i] == e && hinges[i]) hinges[i].localRotation = rest[i] * Quaternion.AngleAxis(openSign[i] * deg, Vector3.right);
             }

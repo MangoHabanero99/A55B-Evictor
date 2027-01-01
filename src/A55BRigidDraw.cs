@@ -36,7 +36,7 @@ namespace A55BEvictor
         Matrix4x4[] drawn;
         const float HoldMaxMetres = .6f, HoldMaxDegrees = 12f;   // the chain (boom, fin, fin tip) adds up; joint give is far less
 
-        bool failed; bool[] stopped;
+        bool failed, resting, hooked; bool[] stopped;
         // 2026-12-18 (code review): an entry whose hold carries physics (A55BPhysicsNodes.Carries: the bay and heater-bay hardpoints
         // with their stores, the flare ejectors, the stabilators' and rudders' lift nodes, the tail tips' joint anchors) is posed every
         // physics step on every copy, never put to rest because it is off screen; so is every entry it rides (its refEntry chain),
@@ -81,6 +81,9 @@ namespace A55BEvictor
             try
             {
                 if (stopped == null || stopped.Length != part.Length) { stopped = new bool[part.Length]; drawn = new Matrix4x4[part.Length]; }
+                // 2026-12-31 (players: slow in multiplayer): without joints nothing gives, so there is nothing to hide: the holds rest
+                if (A55BPhysicsNodes.HoldsRest(aircraft)) { if (!resting) { resting = true; foreach (var h in hold) if (h) { h.localPosition = Vector3.zero; h.localRotation = Quaternion.identity; } } A55BPhysicsNodes.Sleep(this, aircraft, ref hooked); return; }
+                resting = false;
                 if (physics == null || physics.Length != part.Length) FindPhysics();
                 if (capsule == null || capsule.Length != part.Length) FindCapsules();
                 bool asked = false, inCockpit = false, followed = aircraft && A55BView.Followed(aircraft);
